@@ -3,7 +3,8 @@
 // 1) POST /v2/auth/ativar (Authorization: Bearer <token init>)
 // 2) GET  /v2/eventos (Authorization: Bearer <access_token>)
 
-const DEFAULT_API_BASE_URL = 'https://api.buysystem.com.br'
+const DEFAULT_API_BASE_URL = 'https://api.miranteedileusaloz.com.br'
+const DEFAULT_IMAGE_DAY = new URL('../../assets/images/logo_mirante.png', import.meta.url).href
 
 const STORAGE_KEYS = {
   accessToken: 'buysystem_access_token',
@@ -163,9 +164,6 @@ export default {
 
     const rawEvents = responseJson?.data
     const list = Array.isArray(rawEvents) ? rawEvents : []
-
-    const DEFAULT_IMAGE_DAY =
-      'https://private-us-east-1.manuscdn.com/sessionFile/ct5iih13rREJzVL8BUQxZf/sandbox/YN3cvVrDfKJXUeY7ppiGs4-img-2_1770038910000_na1fn_aGVyby1taXJhbnRlLXN1bnNldA.png?x-oss-process=image/resize,w_1920,h_1920/format,webp/quality,q_80'
 
     function formatDatePtBR(dateStr) {
       if (!dateStr) return 'Data nao informada'

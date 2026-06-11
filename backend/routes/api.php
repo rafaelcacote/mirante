@@ -9,7 +9,7 @@ Route::middleware('api.cors')->group(function (): void {
     // -------------------------------------------------------------------------
     // Notícias Prefeitura Boa Vista (proxy público)
     // -------------------------------------------------------------------------
-    Route::get('/boavista/noticias', BoavistaNoticiasProxyController::class);
+    Route::get('/boavista/noticias', [BoavistaNoticiasProxyController::class, '__invoke']);
 
     // -------------------------------------------------------------------------
     // 03 - Catálogo (V2)
@@ -31,6 +31,7 @@ Route::middleware('api.cors')->group(function (): void {
     // -------------------------------------------------------------------------
     // 04 - Clientes
     // -------------------------------------------------------------------------
+    Route::get('/clientes/tickets', [BuySystemProxyController::class, 'listarIngressosCliente']);
     Route::get('/clientes', [BuySystemProxyController::class, 'buscarClientes']);
     Route::post('/clientes/login', [BuySystemProxyController::class, 'loginCliente']);
     Route::post('/clientes', [BuySystemProxyController::class, 'cadastrarCliente']);

@@ -13,10 +13,22 @@ import CheckIn from '@/pages/CheckIn.vue'
 import OperadorLogin from '@/pages/OperadorLogin.vue'
 import OperadorDashboard from '@/pages/OperadorDashboard.vue'
 import ClienteEntrar from '@/pages/ClienteEntrar.vue'
+import ClienteConta from '@/pages/ClienteConta.vue'
 
 const router = createRouter({
   history: createWebHistory(),
-  scrollBehavior() {
+  scrollBehavior(to, from, savedPosition) {
+    if (savedPosition) {
+      return savedPosition
+    }
+
+    if (to.hash) {
+      return {
+        el: to.hash,
+        behavior: 'smooth',
+      }
+    }
+
     return { top: 0 }
   },
   routes: [
@@ -30,6 +42,7 @@ const router = createRouter({
     { path: '/meus-ingressos', name: 'my-tickets', component: MyTickets },
     { path: '/compra-confirmada', name: 'compra-confirmada', component: CompraConfirmada },
     { path: '/entrar', name: 'cliente-entrar', component: ClienteEntrar },
+    { path: '/minha-conta', name: 'cliente-conta', component: ClienteConta },
 
     // Operadores
     { path: '/checkin', name: 'checkin', component: CheckIn },

@@ -7,6 +7,7 @@ import Footer from '@/components/Footer.vue'
 import Header from '@/components/Header.vue'
 import Button from '@/components/ui/Button.vue'
 import apidogService from '@/api/services/apidog.js'
+import defaultEventImage from '@/assets/images/logo_mirante.png'
 
 const route = useRoute()
 const router = useRouter()
@@ -22,11 +23,18 @@ const eventAddress = computed(
 )
 const eventLocation = computed(() => event.value?.location || 'Mirante Edileusa Loz')
 const doorOpening = computed(() => event.value?.time || '15:00')
+const cpfLimitNotice = computed(() => {
+  const limit = Number(event.value?.limiteCpf)
+  if (Number.isFinite(limit) && limit > 0) {
+    return `Cada CPF pode emitir até ${limit} ingresso${limit > 1 ? 's' : ''} por dia.`
+  }
+  return 'O limite de ingressos por CPF é validado automaticamente no momento da reserva.'
+})
 const classification = 'Livre'
 const eventImage = computed(
   () =>
     event.value?.image ||
-    'https://private-us-east-1.manuscdn.com/sessionFile/ct5iih13rREJzVL8BUQxZf/sandbox/YN3cvVrDfKJXUeY7ppiGs4-img-2_1770038910000_na1fn_aGVyby1taXJhbnRlLXN1bnNldA.png?x-oss-process=image/resize,w_1920,h_1920/format,webp/quality,q_80'
+    defaultEventImage
 )
 
 // Horários disponíveis e esgotados
@@ -114,8 +122,10 @@ onMounted(loadData)
       <div class="container mx-auto px-4 py-8 md:py-12">
         <!-- Event Header -->
         <div class="mb-8 md:mb-12">
-          <div class="rounded-3xl overflow-hidden shadow-lg mb-6">
-            <img :src="eventImage" alt="Mirante Edileusa Lóz" class="w-full h-64 md:h-96 object-cover" />
+          <div class="mb-6 overflow-hidden rounded-3xl shadow-lg">
+            <div class="relative aspect-[680/480] w-full">
+              <img :src="eventImage" alt="Mirante Edileusa Lóz" class="h-full w-full object-cover" />
+            </div>
           </div>
 
           <div class="max-w-3xl mx-auto text-left">
@@ -212,7 +222,7 @@ onMounted(loadData)
                   É <strong>obrigatória a apresentação de documento oficial com foto</strong> e do
                   <strong>ingresso</strong> no momento do acesso ao Mirante.
                 </p>
-                <p class="mt-2">Cada CPF pode emitir até <strong>4 ingressos por dia</strong>.</p>
+                <p class="mt-2">{{ cpfLimitNotice }}</p>
                 <p class="mt-2"><strong>Não é permitido acessar o Mirante Edileusa Lóz sem reserva.</strong></p>
               </div>
 

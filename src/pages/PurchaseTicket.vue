@@ -1,26 +1,54 @@
 <script setup>
 import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
-import { Calendar, ChevronLeft, Lock, Mail, MapPin, Phone, Search, User, CheckCircle, UserPlus } from 'lucide-vue-next'
+import {
+  Calendar,
+  ChevronLeft,
+  Eye,
+  EyeOff,
+  Lock,
+  Mail,
+  MapPin,
+  Phone,
+  Search,
+  User,
+  CheckCircle,
+  UserPlus,
+} from 'lucide-vue-next'
 
+import ClienteDocumentoFields from '@/components/ClienteDocumentoFields.vue'
+import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import Footer from '@/components/Footer.vue'
 import Header from '@/components/Header.vue'
 import Button from '@/components/ui/Button.vue'
-import apidogService from '@/api/services/apidog.js'
+import apidogService, { normalizeDataNascimento } from '@/api/services/apidog.js'
+import {
+  NACIONALIDADE_BRASILEIRO,
+  humanizeCadastroError,
+  normalizeDocumentoForApi,
+  validateClienteDocumento,
+} from '@/utils/clienteDocumento.js'
+import defaultEventImage from '@/assets/images/logo_mirante.png'
 
 const router = useRouter()
 const route = useRoute()
 
 const event = ref(null)
+/** Quando não há `?items=` na URL: ingresso do catálogo que bate com `sectorId` da rota (fluxo setores). */
+const ticketForSector = ref(null)
+/** Todos os ingressos do evento carregados da API — usado para resolver lote_id faltante. */
+const allEventTickets = ref([])
 const selectedTime = ref(route.query.time || '15:00')
 const eventDate = computed(() => event.value?.date || 'Data não informada')
-const eventAddress = computed(
-  () => event.value?.raw?.endereco || 'Tv. Pres. Castelo Branco, 205, Centro - 69301280 - Boa Vista - RR'
-)
-const eventLocation = computed(() => event.value?.location || 'Mirante Edileusa Loz')
+const eventAddress = computed(() => String(event.value?.raw?.endereco || '').trim())
+const eventLocation = computed(() => String(event.value?.local || event.value?.location || '').trim())
 
-const maxTicketsPerPerson = 4
 const STORAGE_CUSTOMER_KEY = 'mirante_customer_profile'
+
+const maxQuantityByStock = computed(() => {
+  const available = Number(ticketForSector.value?.available ?? 0)
+  return Number.isFinite(available) && available > 0 ? available : null
+})
 
 const selectedItemsFromQuery = computed(() => {
   try {
@@ -33,10 +61,24 @@ const selectedItemsFromQuery = computed(() => {
   }
 })
 const hasPreselectedItems = computed(() => selectedItemsFromQuery.value.length > 0)
+
+/** Sessão do visitante (login/senha): quando presente, não exige busca por CPF nesta tela. */
+const clienteReservaLogado = computed(() => {
+  const auth = apidogService.getClienteAuth()
+  if (!auth) return null
+  const id = auth.id ?? auth.cliente_id
+  if (id == null || id === '') return null
+  return {
+    id,
+    nome: String(auth.nome || '').trim(),
+    email: String(auth.email || '').trim(),
+    cpf: String(auth.cpf || '').replace(/\D/g, ''),
+  }
+})
 const initialQuantity = (() => {
   const raw = Number(route.query.quantity || 0)
   if (!Number.isFinite(raw) || raw < 0) return 0
-  return Math.min(maxTicketsPerPerson, Math.floor(raw))
+  return Math.floor(raw)
 })()
 const quantity = ref(initialQuantity)
 if (hasPreselectedItems.value) {
@@ -62,11 +104,19 @@ const formData = reactive({
   lastName: '',
   email: '',
   phone: '',
-  cpf: '',
+  nacionalidade: NACIONALIDADE_BRASILEIRO,
+  documento: '',
+  data_nascimento: '',
+  senha: '',
+  senhaConfirmacao: '',
   acceptTerms: false,
 })
+
+const maxBirthDate = new Date().toISOString().slice(0, 10)
 const formRef = ref(null)
 const firstInputRef = ref(null)
+const showPassword = ref(false)
+const showPasswordConfirm = ref(false)
 
 // ============================================================
 // VALORES DERIVADOS (price, total, items)
@@ -107,15 +157,16 @@ const detailedSelectedItems = computed(() => {
 
 const totalQuantityLabel = computed(() => `${quantity.value} ingresso${quantity.value > 1 ? 's' : ''}`)
 const summaryEventTitle = computed(() => event.value?.title || 'Visitação Mirante')
-const summaryTimeLabel = computed(() => {
-  const times = [...new Set(detailedSelectedItems.value.map((item) => String(item.time || '').trim()).filter(Boolean))]
-  if (times.length === 0) return selectedTime.value ? `${selectedTime.value}h` : 'Horário não informado'
-  if (times.length === 1) return `${times[0]}h`
-  return `${times.length} horários selecionados`
-})
-
 const isSubmitting = ref(false)
 const submitError = ref('')
+const cpfLimitDialogVisible = ref(false)
+const cpfLimitDialogMessage = ref('')
+const EVENT_INACTIVE_STATUSES = new Set(['inativo', 'cancelado', 'encerrado', 'finalizado'])
+const formatPriceOrFree = (value) => {
+  const amount = Number(value || 0)
+  if (!Number.isFinite(amount) || amount === 0) return 'Gratuito'
+  return `R$ ${amount.toFixed(2)}`
+}
 
 // ============================================================
 // NAVEGAÇÃO
@@ -130,6 +181,29 @@ const loadEvent = async () => {
   } catch {
     // mantém fallback visual
   }
+
+  // Sempre carrega os ingressos para ter lote_id disponível em qualquer caminho de compra
+  const sectorId = String(route.params.sectorId || '').trim()
+  try {
+    const list = await apidogService.getEventTickets(route.params.id)
+    allEventTickets.value = list
+    if (sectorId) {
+      const match = list.find((t) => {
+        const r = t?.raw || {}
+        const candidates = [
+          String(t?.id ?? ''),
+          String(r.setor_id ?? ''),
+          String(r.horario_id ?? ''),
+          String(r.ingresso_id ?? ''),
+        ]
+        return candidates.includes(sectorId)
+      })
+      ticketForSector.value = match || null
+    }
+  } catch {
+    ticketForSector.value = null
+    allEventTickets.value = []
+  }
 }
 
 const decrement = () => {
@@ -138,7 +212,9 @@ const decrement = () => {
 }
 const increment = () => {
   if (hasPreselectedItems.value) return
-  if (quantity.value < maxTicketsPerPerson) quantity.value++
+  const max = maxQuantityByStock.value
+  if (max != null && quantity.value >= max) return
+  quantity.value++
 }
 
 // ============================================================
@@ -221,6 +297,7 @@ const handleCpfSearch = async () => {
           nome: customer.nome || customer.name || 'Cliente',
           email: customer.email || '',
           cpf: cpfSearch.value,
+          raw: customer,
         }
         return
       }
@@ -235,7 +312,8 @@ const handleCpfSearch = async () => {
 }
 
 const goToRegistration = () => {
-  formData.cpf = cpfSearch.value
+  formData.nacionalidade = NACIONALIDADE_BRASILEIRO
+  formData.documento = cpfSearch.value
   customerNotFound.value = false
   step.value = 2
   nextTick(() => setTimeout(() => firstInputRef.value?.focus(), 200))
@@ -252,58 +330,430 @@ const goBackToSearch = () => {
 // ============================================================
 // CHECKOUT (usado em ambos os caminhos: cliente encontrado ou recém-cadastrado)
 // ============================================================
+function pickLoteIdFromTicket(ticket) {
+  if (!ticket) return null
+  if (ticket.lote_id != null && ticket.lote_id !== '') return Number(ticket.lote_id)
+  const lotes = Array.isArray(ticket.raw?.lotes) ? ticket.raw.lotes : []
+  const active =
+    lotes.find((l) => Number(l?.ativo ?? 1) === 1) ||
+    lotes.find((l) => Number(l?.quantidade ?? 0) > 0) ||
+    lotes[0] ||
+    null
+  const id = active?.id ?? active?.lote_id
+  return id != null && id !== '' ? Number(id) : null
+}
+
+/** Busca o lote_id nos tickets já carregados pela API, usando setor_id ou ingresso_id como chave. */
+function resolveLoteIdFromLoaded(setorId, ingressoId) {
+  const tickets = allEventTickets.value
+  if (!tickets.length) return null
+  const match = tickets.find((t) => {
+    const r = t?.raw || {}
+    const setorMatch =
+      String(r.setor_id ?? r.horario_id ?? '') === String(setorId) ||
+      String(r.setor_id ?? r.horario_id ?? '') === String(route.params.sectorId)
+    const ingressoMatch =
+      String(r.ingresso_id ?? r.id ?? '') === String(ingressoId) ||
+      String(t?.raw?.ticket_compound_id ?? '').startsWith(`${setorId}-${ingressoId}`)
+    return setorMatch && ingressoMatch
+  })
+  return match ? pickLoteIdFromTicket(match) : null
+}
+
+/** Extrai setor_id e ingresso_id numéricos (evita usar id composto "25-16-171"). */
+function parseTicketIdsFromItem(item) {
+  const setorFromField = Number(item?.setor_id)
+  const ingressoFromField = Number(item?.ingresso_id)
+  if (Number.isFinite(setorFromField) && setorFromField > 0 && Number.isFinite(ingressoFromField) && ingressoFromField > 0) {
+    return { setorId: setorFromField, ingressoId: ingressoFromField }
+  }
+
+  const compound = String(item?.id ?? '').trim()
+  const parts = compound
+    .split('-')
+    .map((p) => Number(p))
+    .filter((n) => Number.isFinite(n) && n > 0)
+  if (parts.length >= 2) {
+    return { setorId: parts[0], ingressoId: parts[1] }
+  }
+
+  const fallbackSetor = Number(route.params.sectorId)
+  const single = Number(compound)
+  if (Number.isFinite(single) && single > 0) {
+    return {
+      setorId: Number.isFinite(fallbackSetor) && fallbackSetor > 0 ? fallbackSetor : single,
+      ingressoId: single,
+    }
+  }
+
+  return {
+    setorId: Number.isFinite(fallbackSetor) && fallbackSetor > 0 ? fallbackSetor : NaN,
+    ingressoId: NaN,
+  }
+}
+
+function catalogTicketRequiresLote(setorId, ingressoId) {
+  const tickets = allEventTickets.value
+  if (!tickets.length) return false
+  const match = tickets.find((t) => {
+    const r = t?.raw || {}
+    const setorMatch = String(r.setor_id ?? r.horario_id ?? '') === String(setorId)
+    const ingressoMatch = String(r.ingresso_id ?? r.id ?? '') === String(ingressoId)
+    return setorMatch && ingressoMatch
+  })
+  if (!match) return false
+  const lotes = Array.isArray(match.raw?.lotes) ? match.raw.lotes : []
+  return lotes.length > 0
+}
+
 function buildCheckoutItems() {
   if (hasPreselectedItems.value) {
-    return selectedItemsFromQuery.value.map((item) => ({
-      setor_id: item?.setor_id || item?.id || route.params.sectorId,
-      ingresso_id: item?.ingresso_id || item?.id || null,
-      lote_id: item?.lote_id || null,
-      quantidade: Number(item?.quantity || 1),
-    }))
+    return selectedItemsFromQuery.value.map((item) => {
+      const { setorId, ingressoId } = parseTicketIdsFromItem(item)
+      let loteId = item?.lote_id != null && item?.lote_id !== '' ? Number(item.lote_id) : null
+      if (loteId == null || !Number.isFinite(loteId)) {
+        loteId = resolveLoteIdFromLoaded(setorId, ingressoId)
+      }
+      return {
+        setor_id: setorId,
+        ingresso_id: ingressoId,
+        ...(loteId != null && Number.isFinite(loteId) ? { lote_id: loteId } : {}),
+        quantidade: Number(item?.quantity || 1),
+      }
+    })
   }
-  return [{ setor_id: route.params.sectorId, quantidade: Number(quantity.value || 1) }]
+  const t = ticketForSector.value
+  if (t?.raw) {
+    const r = t.raw
+    const setorId = Number(r.setor_id ?? r.horario_id ?? route.params.sectorId)
+    const ingressoId = Number(r.ingresso_id ?? r.id)
+    const loteId = pickLoteIdFromTicket(t) ?? resolveLoteIdFromLoaded(setorId, ingressoId)
+    return [
+      {
+        setor_id: setorId,
+        ingresso_id: ingressoId,
+        ...(loteId != null && Number.isFinite(loteId) ? { lote_id: loteId } : {}),
+        quantidade: Number(quantity.value || 1),
+      },
+    ]
+  }
+  const qLote = route.query.lote_id
+  const qIng = route.query.ingresso_id
+  const fallbackSetorId = Number(route.params.sectorId)
+  const fallbackIngressoId = qIng != null ? Number(qIng) : null
+  const fallbackLoteId =
+    qLote != null && String(qLote).trim() !== ''
+      ? Number(qLote)
+      : resolveLoteIdFromLoaded(fallbackSetorId, fallbackIngressoId)
+  return [
+    {
+      setor_id: fallbackSetorId,
+      ...(fallbackIngressoId != null ? { ingresso_id: fallbackIngressoId } : {}),
+      ...(fallbackLoteId != null && Number.isFinite(fallbackLoteId) ? { lote_id: fallbackLoteId } : {}),
+      quantidade: Number(quantity.value || 1),
+    },
+  ]
+}
+
+function assertCheckoutItemsReady(itens) {
+  if (!Array.isArray(itens) || itens.length === 0) {
+    throw new Error('Nenhum ingresso no carrinho. Volte e selecione novamente.')
+  }
+  itens.forEach((it, idx) => {
+    const n = idx + 1
+    if (!it.setor_id || !Number.isFinite(Number(it.setor_id))) {
+      throw new Error(`Setor inválido no item ${n}.`)
+    }
+    if (!it.ingresso_id || !Number.isFinite(Number(it.ingresso_id))) {
+      throw new Error(
+        'Ingresso não identificado. Abra o evento pela página de ingressos (não só pelo horário) ou atualize a página.',
+      )
+    }
+    if (!it.lote_id || !Number.isFinite(Number(it.lote_id))) {
+      const resolved = resolveLoteIdFromLoaded(it.setor_id, it.ingresso_id)
+      if (resolved != null && Number.isFinite(resolved)) {
+        it.lote_id = resolved
+      } else if (catalogTicketRequiresLote(it.setor_id, it.ingresso_id)) {
+        throw new Error(
+          `Não foi possível identificar o lote do ingresso (item ${n}). Atualize a página e selecione o horário novamente.`,
+        )
+      }
+    }
+  })
+}
+
+function isInactiveByFlags(source) {
+  if (!source || typeof source !== 'object') return false
+  const ativo = source?.ativo
+  if (ativo != null && Number.isFinite(Number(ativo)) && Number(ativo) === 0) return true
+  if (Number(source?.inativo ?? 0) === 1) return true
+  const status = String(source?.status || source?.situacao || '').trim().toLowerCase()
+  return status ? EVENT_INACTIVE_STATUSES.has(status) : false
+}
+
+function assertCheckoutPreconditions({ clienteId, eventoId, itens }) {
+  if (!Number.isFinite(Number(clienteId)) || Number(clienteId) < 1) {
+    throw new Error('Cliente inválido para finalizar a compra.')
+  }
+  if (!Number.isFinite(Number(eventoId)) || Number(eventoId) < 1) {
+    throw new Error('Evento inválido para finalizar a compra.')
+  }
+  if (isInactiveByFlags(event.value?.raw || {})) {
+    throw new Error('Este evento está inativo no momento. Atualize a página e tente outro evento.')
+  }
+  if (isInactiveByFlags(foundCustomer.value?.raw || {})) {
+    throw new Error('Este cadastro está inativo. Entre em contato com o suporte para reativação.')
+  }
+
+  const availableTickets = allEventTickets.value
+  if (!Array.isArray(availableTickets) || availableTickets.length === 0) return
+  const hasReliableAvailability = availableTickets.some((ticket) => {
+    const available = Number(ticket?.available)
+    return Number.isFinite(available) && available > 0
+  })
+
+  for (const item of itens) {
+    const requested = Number(item?.quantidade || 0)
+    if (!Number.isFinite(requested) || requested < 1) {
+      throw new Error('Quantidade inválida em um dos itens selecionados.')
+    }
+
+    const itemSetorId = String(item?.setor_id ?? '')
+    const itemIngressoId = String(item?.ingresso_id ?? '')
+    const itemLoteId = item?.lote_id != null ? String(item.lote_id) : ''
+    const matched = availableTickets.find((ticket) => {
+      const raw = ticket?.raw || {}
+      const setorMatch = itemSetorId && String(raw.setor_id ?? raw.horario_id ?? '') === itemSetorId
+      const ingressoMatch = itemIngressoId && String(raw.ingresso_id ?? ticket?.id ?? '') === itemIngressoId
+      const loteRaw = raw.lote_id ?? raw.lote?.id ?? ticket?.lote_id
+      const loteMatch = !itemLoteId || String(loteRaw ?? '') === itemLoteId
+      return setorMatch && ingressoMatch && loteMatch
+    })
+
+    // Mantém fluxo quando não for possível cruzar item com cache local.
+    if (!matched) continue
+    if (hasReliableAvailability && !matched.isAvailable) {
+      throw new Error(`O ingresso "${matched.name}" não está mais disponível.`)
+    }
+    const available = Number(matched.available || 0)
+    if (hasReliableAvailability && Number.isFinite(available) && available > 0 && requested > available) {
+      throw new Error(`Quantidade indisponível para "${matched.name}". Restam ${available} ingresso(s).`)
+    }
+  }
+}
+
+function isCpfTicketLimitError(message) {
+  const lower = String(message || '').toLowerCase()
+  return lower.includes('limite') && lower.includes('cpf') && lower.includes('ingress')
+}
+
+function extractCpfTicketLimitFromMessage(message) {
+  const text = String(message || '')
+  const match = text.match(/limite\s+de\s+(\d+)/i) || text.match(/(\d+)\s*ingresso/i)
+  if (!match) return null
+  const limit = Number(match[1])
+  return Number.isFinite(limit) && limit > 0 ? limit : null
+}
+
+function formatCpfLimitDialogMessage(rawMessage) {
+  const limit = extractCpfTicketLimitFromMessage(rawMessage) ?? 4
+
+  return [
+    'Não foi possível concluir a reserva com esta quantidade.',
+    '',
+    `Cada usuário tem um limite de ${limit} ingresso${limit > 1 ? 's' : ''} para o evento.`,
+    'Revise a quantidade selecionada.',
+  ].join('\n')
+}
+
+function presentCheckoutError(error) {
+  const message = mapCheckoutErrorMessage(error)
+  if (isCpfTicketLimitError(message)) {
+    cpfLimitDialogMessage.value = formatCpfLimitDialogMessage(message)
+    cpfLimitDialogVisible.value = true
+    submitError.value = ''
+    return
+  }
+  submitError.value = message
+}
+
+function mapCheckoutErrorMessage(error) {
+  const rawMessage = String(error?.message || '').trim()
+  if (!rawMessage) return 'Não foi possível concluir a reserva agora.'
+  const lower = rawMessage.toLowerCase()
+  if (isCpfTicketLimitError(lower)) {
+    return rawMessage
+  }
+  if (lower.includes('cliente') && lower.includes('inativ')) {
+    return 'Seu cadastro está inativo no momento. Entre em contato com o suporte.'
+  }
+  if (lower.includes('evento') && lower.includes('inativ')) {
+    return 'Este evento não está ativo para checkout no momento.'
+  }
+  if (lower.includes('dispon') || lower.includes('esgot')) {
+    return 'Um ou mais ingressos ficaram indisponíveis. Atualize a página e selecione novamente.'
+  }
+  if (lower.includes('taxa')) {
+    return 'As taxas do pedido foram atualizadas. Revise os itens e tente novamente.'
+  }
+  return rawMessage
+}
+
+/** Códigos de confirmação a partir do retorno V2 do checkout (`data.tickets[].codigo`). */
+function pickCheckoutConfirmationCode(response) {
+  const tickets = response?.data?.tickets
+  if (Array.isArray(tickets) && tickets.length > 0) {
+    const codes = tickets
+      .map((t) => String(t?.codigo || t?.qrcode || t?.qr_code || t?.qrCode || t?.hash || '').trim())
+      .filter(Boolean)
+    if (codes.length === 1) return codes[0]
+    if (codes.length > 1) return codes.join(', ')
+  }
+  const pagamentoId =
+    response?.data?.pagamento_id ??
+    response?.data?.pagamento?.pagamento_id ??
+    response?.data?.pagamento?.id ??
+    response?.pagamento_id ??
+    response?.pagamento?.pagamento_id ??
+    response?.pagamento?.id
+  if (pagamentoId != null && String(pagamentoId).trim() !== '') {
+    return String(pagamentoId).trim()
+  }
+  return (
+    response?.codigo ||
+    response?.code ||
+    response?.id ||
+    response?.data?.codigo ||
+    response?.data?.code ||
+    response?.data?.id ||
+    ''
+  )
+}
+
+/** Código do QRCode no retorno V2 do checkout (`data.tickets[].qrcode`). */
+function pickCheckoutQrCode(response) {
+  const tickets = response?.data?.tickets
+  if (Array.isArray(tickets) && tickets.length > 0) {
+    const codes = tickets
+      .map((t) => String(t?.qrcode || t?.qr_code || t?.qrCode || '').trim())
+      .filter(Boolean)
+    if (codes.length === 1) return codes[0]
+    if (codes.length > 1) return codes.join(', ')
+  }
+  return ''
+}
+
+function pickCheckoutPagamentoId(response) {
+  const pagamentoId =
+    response?.data?.pagamento_id ??
+    response?.data?.pagamento?.pagamento_id ??
+    response?.data?.pagamento?.id ??
+    response?.pagamento_id ??
+    response?.pagamento?.pagamento_id ??
+    response?.pagamento?.id
+  if (pagamentoId == null) return ''
+  const normalized = String(pagamentoId).trim()
+  return normalized || ''
+}
+
+async function resolveCheckoutTicketUrl(response, clienteId) {
+  const directUrl = apidogService.pickCheckoutTicketViewUrl(response)
+  if (directUrl) return directUrl
+
+  const idCliente = Number(clienteId)
+  if (Number.isFinite(idCliente) && idCliente >= 1) {
+    try {
+      const myTickets = await apidogService.listarTicketsDoCliente(idCliente)
+      const sorted = [...myTickets].sort((a, b) => {
+        const ta = Date.parse(String(a?.raw?.data_compra || a?.purchaseDate || '')) || 0
+        const tb = Date.parse(String(b?.raw?.data_compra || b?.purchaseDate || '')) || 0
+        return tb - ta
+      })
+      for (const ticket of sorted.slice(0, Number(quantity.value || 1))) {
+        const url = String(ticket?.ticketViewUrl || '').trim()
+        if (url) return url
+        const code = String(ticket?.confirmationCode || '').trim()
+        if (code && code !== '-') {
+          const fetched = await apidogService.fetchTicketViewUrlByCodigo(code)
+          if (fetched) return fetched
+        }
+      }
+    } catch {
+      // segue para fallback por pagamento_id
+    }
+  }
+
+  const pagamentoId = pickCheckoutPagamentoId(response)
+  if (!pagamentoId) return ''
+
+  try {
+    const paidTickets = await apidogService.listarTickets({ pagamento_id: pagamentoId })
+    for (const ticket of paidTickets) {
+      const directTicketUrl = String(ticket?.ticketViewUrl || '').trim()
+      if (directTicketUrl) return directTicketUrl
+      const code = String(ticket?.confirmationCode || '').trim()
+      if (!code || code === '-') continue
+      const fetchedUrl = await apidogService.fetchTicketViewUrlByCodigo(code)
+      if (fetchedUrl) return fetchedUrl
+    }
+  } catch {
+    // Em caso de falha, mantém fluxo de confirmação sem travar o checkout.
+  }
+
+  return ''
 }
 
 const checkoutWithCustomer = async (clienteId, customerEmail) => {
   isSubmitting.value = true
   submitError.value = ''
   try {
+    const eventoId = Number(route.params.id)
+    const itens = buildCheckoutItems()
+    assertCheckoutItemsReady(itens)
+    assertCheckoutPreconditions({
+      clienteId: Number(clienteId),
+      eventoId,
+      itens,
+    })
     const response = await apidogService.checkout({
-      clienteId,
-      eventoId: route.params.id,
-      itens: buildCheckoutItems(),
-      pagamento: { metodo: 'online', observacoes: '' },
+      clienteId: Number(clienteId),
+      eventoId,
+      itens,
+      pagamento: { metodo: 'pix' },
     })
 
-    const cpfClean = String(cpfSearch.value || formData.cpf).replace(/\D/g, '')
-    const nomeCliente = foundCustomer.value?.nome || `${formData.firstName} ${formData.lastName}`.trim()
+    const cpfClean = String(clienteReservaLogado.value?.cpf || cpfSearch.value || formData.documento).replace(
+      /\s/g,
+      '',
+    )
+    const nomeCliente =
+      foundCustomer.value?.nome ||
+      clienteReservaLogado.value?.nome ||
+      `${formData.firstName} ${formData.lastName}`.trim()
 
     localStorage.setItem('mirante_last_customer', JSON.stringify({ email: customerEmail, cpf: cpfClean }))
     localStorage.setItem(STORAGE_CUSTOMER_KEY, JSON.stringify({ clienteId, email: customerEmail, cpf: cpfClean, nome: nomeCliente }))
 
     const eventLocalVenue = String(event.value?.local || event.value?.raw?.local || '').trim()
 
+    const ingressoUrl = await resolveCheckoutTicketUrl(response, clienteId)
+    const qrCode = pickCheckoutQrCode(response)
     router.push({
       name: 'compra-confirmada',
       query: {
-        codigo:
-          response?.codigo ||
-          response?.code ||
-          response?.id ||
-          response?.data?.codigo ||
-          response?.data?.code ||
-          response?.data?.id ||
-          '',
+        codigo: pickCheckoutConfirmationCode(response),
+        ...(qrCode ? { qrcode: qrCode } : {}),
         evento: event.value?.title || 'Visita ao Mirante Edileusa Lóz',
         data: event.value?.date || '',
         horario: selectedTime.value || route.query.time || '',
         local: eventLocalVenue,
         quantidade: String(quantity.value),
         email: customerEmail,
+        ...(ingressoUrl ? { ingresso_url: ingressoUrl } : {}),
       },
     })
   } catch (err) {
-    submitError.value = err?.message || 'Não foi possível concluir a reserva agora.'
+    presentCheckoutError(err)
   } finally {
     isSubmitting.value = false
   }
@@ -329,26 +779,64 @@ const handleSubmit = async (e) => {
 
   isSubmitting.value = true
   try {
-    const cpf = String(formData.cpf || cpfSearch.value || '').replace(/\D/g, '')
     const email = String(formData.email || '').trim()
     const nome = `${formData.firstName || ''} ${formData.lastName || ''}`.trim()
+    const documentoValor = String(formData.documento || cpfSearch.value || '').trim()
+    const documentoError = validateClienteDocumento({
+      nacionalidade: formData.nacionalidade,
+      documento: documentoValor,
+    })
+    const { cpf, estrangeiro } = normalizeDocumentoForApi({
+      nacionalidade: formData.nacionalidade,
+      documento: documentoValor,
+    })
 
-    if (!cpf || !email || !nome) throw new Error('Preencha todos os campos obrigatórios.')
+    const dataNascimento = normalizeDataNascimento(formData.data_nascimento)
+    if (!documentoValor || !email || !nome || !formData.data_nascimento) {
+      throw new Error('Preencha todos os campos obrigatórios.')
+    }
+    if (documentoError) {
+      throw new Error(documentoError)
+    }
+    if (!dataNascimento) {
+      throw new Error('Informe uma data de nascimento válida.')
+    }
+
+    const senha = String(formData.senha || '').trim()
+    const senhaConfirmacao = String(formData.senhaConfirmacao || '').trim()
+    if (senha.length < 6) {
+      throw new Error('A senha deve ter pelo menos 6 caracteres.')
+    }
+    if (senha !== senhaConfirmacao) {
+      throw new Error('A confirmação da senha não confere.')
+    }
 
     const phone = String(formData.phone || '').replace(/\D/g, '')
     const created = await apidogService.cadastrarCliente({
       nome,
       email,
       cpf,
+      estrangeiro,
+      data_nascimento: dataNascimento,
+      senha,
       ...(phone ? { telefone: phone } : {}),
     })
 
     const createdId = pickCustomerId(created)
     if (!createdId) throw new Error('Cadastro realizado! Houve um problema ao identificar sua conta. Tente buscar pelo CPF.')
 
+    try {
+      await apidogService.loginCliente(email, senha)
+    } catch {
+      const createdPayload = created?.data ?? created
+      if (createdPayload && typeof createdPayload === 'object') {
+        apidogService.startClienteSession(createdPayload)
+      }
+    }
+
     await checkoutWithCustomer(createdId, email)
   } catch (err) {
-    submitError.value = err?.message || 'Não foi possível concluir o cadastro agora.'
+    submitError.value = humanizeCadastroError(err, formData.nacionalidade)
     isSubmitting.value = false
   }
 }
@@ -360,6 +848,7 @@ const primaryButtonLabel = computed(() => {
   if (isSubmitting.value) return 'Processando...'
   if (isSearching.value) return 'Buscando...'
   if (quantity.value === 0) return 'Selecione um Ingresso'
+  if (clienteReservaLogado.value) return 'Confirmar reserva'
   if (step.value === 1) {
     if (foundCustomer.value) return `Continuar (${quantity.value})`
     return 'Buscar CPF'
@@ -370,6 +859,10 @@ const primaryButtonLabel = computed(() => {
 const submitForm = () => {
   if (quantity.value === 0) {
     alert('Selecione pelo menos 1 ingresso para continuar.')
+    return
+  }
+  if (clienteReservaLogado.value) {
+    checkoutWithCustomer(clienteReservaLogado.value.id, clienteReservaLogado.value.email)
     return
   }
   if (step.value === 1) {
@@ -384,7 +877,7 @@ const submitForm = () => {
 watch(
   quantity,
   async (newValue) => {
-    if (newValue > 0) {
+    if (newValue > 0 && !clienteReservaLogado.value) {
       await nextTick()
       setTimeout(() => cpfSearchInputRef.value?.focus(), 300)
     }
@@ -395,7 +888,7 @@ watch(
 const eventImage = computed(
   () =>
     event.value?.image ||
-    'https://private-us-east-1.manuscdn.com/sessionFile/ct5iih13rREJzVL8BUQxZf/sandbox/YN3cvVrDfKJXUeY7ppiGs4-img-2_1770038910000_na1fn_aGVyby1taXJhbnRlLXN1bnNldA.png?x-oss-process=image/resize,w_1920,h_1920/format,webp/quality,q_80'
+    defaultEventImage
 )
 
 onMounted(loadEvent)
@@ -425,8 +918,10 @@ onMounted(loadEvent)
           <div class="lg:col-span-2">
 
             <!-- Imagem do evento -->
-            <div class="w-full h-64 md:h-80 overflow-hidden rounded-lg mb-4">
-              <img :src="eventImage" alt="Evento" class="w-full h-full object-cover" />
+            <div class="mb-4 w-full overflow-hidden rounded-lg">
+              <div class="relative aspect-[680/480] w-full">
+                <img :src="eventImage" alt="Evento" class="h-full w-full object-cover" />
+              </div>
             </div>
 
             <!-- Informações do evento -->
@@ -435,14 +930,16 @@ onMounted(loadEvent)
               <div class="space-y-3">
                 <div class="flex items-start gap-3">
                   <Calendar class="w-5 h-5 text-[#0F3460] mt-0.5 flex-shrink-0" />
-                  <p class="text-sm md:text-base text-gray-700">{{ eventDate }} • {{ selectedTime }}h</p>
+                  <p class="text-sm md:text-base text-gray-700">{{ eventDate }}</p>
                 </div>
                 <div class="flex items-start gap-3">
                   <MapPin class="w-5 h-5 text-[#0F3460] mt-0.5 flex-shrink-0" />
                   <p class="text-sm md:text-base text-gray-700">
                     Evento presencial em
-                    <span class="text-[#0F3460] font-semibold">{{ eventLocation }}</span>,
-                    <span class="text-[#0F3460] font-semibold">{{ eventAddress }}</span>
+                    <span class="text-[#0F3460] font-semibold">{{ eventLocation || 'Não informado' }}</span>
+                    <template v-if="eventAddress">
+                      , <span class="text-[#0F3460] font-semibold">{{ eventAddress }}</span>
+                    </template>
                   </p>
                 </div>
               </div>
@@ -459,8 +956,13 @@ onMounted(loadEvent)
                     </h3>
                     <p class="text-sm text-gray-600 mb-2">{{ event?.title }}</p>
                     <div class="flex items-center gap-2 mb-2">
-                      <span class="text-lg font-bold text-[#0F3460]">R$ {{ price.toFixed(2) }}</span>
-                      <span v-if="!hasPreselectedItems" class="text-sm text-gray-500">(+ R$ {{ Number(tax).toFixed(2) }} taxa)</span>
+                      <span class="text-lg font-bold text-[#0F3460]">{{ formatPriceOrFree(price) }}</span>
+                      <span
+                        v-if="!hasPreselectedItems && Number(tax) > 0"
+                        class="text-sm text-gray-500"
+                      >
+                        (+ R$ {{ Number(tax).toFixed(2) }} taxa)
+                      </span>
                     </div>
                     <p class="text-xs text-gray-500">Vendas até {{ eventDate }}</p>
                   </div>
@@ -477,16 +979,18 @@ onMounted(loadEvent)
                     v-model.number="quantity"
                     type="number"
                     min="0"
-                    :max="maxTicketsPerPerson"
+                    :max="maxQuantityByStock ?? undefined"
                     readonly
                     class="w-16 h-10 text-center text-lg font-semibold text-[#0F3460] border-2 border-gray-300 rounded-lg focus:outline-none focus:border-[#0F3460]"
                   />
                   <button
-                    :disabled="quantity >= maxTicketsPerPerson"
+                    :disabled="maxQuantityByStock != null && quantity >= maxQuantityByStock"
                     class="w-10 h-10 rounded-lg border-2 border-[#0F3460] bg-[#0F3460] text-white font-bold text-xl flex items-center justify-center disabled:opacity-50 disabled:cursor-not-allowed active:bg-[#0D2A47] transition-colors"
                     @click="increment"
                   >+</button>
-                  <span class="text-sm text-gray-600 ml-2">Máximo {{ maxTicketsPerPerson }} por pessoa</span>
+                  <span v-if="maxQuantityByStock" class="text-sm text-gray-600 ml-2">
+                    Disponível: {{ maxQuantityByStock }}
+                  </span>
                 </div>
                 <p v-else class="text-sm text-gray-600 mt-3">
                   Quantidade total selecionada: <strong>{{ quantity }}</strong>
@@ -507,9 +1011,11 @@ onMounted(loadEvent)
                   >
                     <div>
                       <p class="font-semibold text-[#0F3460]">{{ item.name }}</p>
-                      <p class="text-gray-600">{{ item.time }}h • {{ item.quantity }}x R$ {{ item.unitPrice.toFixed(2) }}</p>
+                      <p class="text-gray-600">
+                        {{ item.time }} • {{ item.quantity }}x {{ formatPriceOrFree(item.unitPrice) }}
+                      </p>
                     </div>
-                    <p class="font-semibold text-[#0F3460]">R$ {{ (item.unitPrice * item.quantity).toFixed(2) }}</p>
+                    <p class="font-semibold text-[#0F3460]">{{ formatPriceOrFree(item.unitPrice * item.quantity) }}</p>
                   </div>
                 </div>
               </div>
@@ -518,7 +1024,21 @@ onMounted(loadEvent)
             <!-- =========================================================
                  IDENTIFICAÇÃO DO CLIENTE (apenas quando quantity > 0)
                  ========================================================= -->
-            <div v-if="quantity > 0" class="bg-white rounded-lg mb-4 overflow-hidden">
+            <div v-if="quantity > 0 && clienteReservaLogado" class="bg-white rounded-lg mb-4 overflow-hidden px-4 py-6">
+              <h2 class="text-xl font-bold text-[#0F3460] mb-1">Sua conta</h2>
+              <p class="text-sm text-gray-600 mb-5">
+                Você está autenticado. A reserva será vinculada a este cadastro. Use o botão
+                <span class="font-semibold text-[#0F3460]">Confirmar reserva</span> no resumo ao lado (ou abaixo no celular)
+                para concluir.
+              </p>
+              <div class="p-5 bg-[#0F3460]/5 border border-[#0F3460]/20 rounded-xl">
+                <p class="font-semibold text-[#0F3460]">{{ clienteReservaLogado.nome || 'Visitante' }}</p>
+                <p v-if="clienteReservaLogado.email" class="text-sm text-gray-600 mt-1">{{ clienteReservaLogado.email }}</p>
+              </div>
+              <p v-if="submitError" class="mt-4 text-sm text-red-600">{{ submitError }}</p>
+            </div>
+
+            <div v-else-if="quantity > 0" class="bg-white rounded-lg mb-4 overflow-hidden">
 
               <!-- Indicador de etapas -->
               <div class="flex border-b border-gray-200">
@@ -696,6 +1216,11 @@ onMounted(loadEvent)
                     </div>
                   </div>
 
+                  <ClienteDocumentoFields
+                    v-model:nacionalidade="formData.nacionalidade"
+                    v-model:documento="formData.documento"
+                  />
+
                   <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <div>
                       <label class="block text-sm font-semibold text-gray-700 mb-2">
@@ -725,6 +1250,75 @@ onMounted(loadEvent)
                         class="w-full px-4 py-3 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-[#0F3460]"
                         placeholder="(95) 98765-4321"
                       />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label class="block text-sm font-semibold text-gray-700 mb-2">
+                      <Calendar class="w-4 h-4 inline mr-1" />
+                      Data de nascimento <span class="text-red-500">*</span>
+                    </label>
+                    <input
+                      v-model="formData.data_nascimento"
+                      type="date"
+                      name="data_nascimento"
+                      autocomplete="bday"
+                      required
+                      :max="maxBirthDate"
+                      class="w-full px-4 py-3 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-[#0F3460]"
+                    />
+                  </div>
+
+                  <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div>
+                      <label class="block text-sm font-semibold text-gray-700 mb-2">
+                        <Lock class="w-4 h-4 inline mr-1" />
+                        Senha <span class="text-red-500">*</span>
+                      </label>
+                      <div class="relative">
+                        <input
+                          v-model="formData.senha"
+                          :type="showPassword ? 'text' : 'password'"
+                          autocomplete="new-password"
+                          minlength="6"
+                          required
+                          class="w-full px-4 py-3 pr-12 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-[#0F3460]"
+                          placeholder="Mínimo 6 caracteres"
+                        />
+                        <button
+                          type="button"
+                          class="absolute right-3 top-3.5 text-gray-400 hover:text-[#0F3460]"
+                          @click="showPassword = !showPassword"
+                        >
+                          <EyeOff v-if="showPassword" class="w-5 h-5" />
+                          <Eye v-else class="w-5 h-5" />
+                        </button>
+                      </div>
+                    </div>
+                    <div>
+                      <label class="block text-sm font-semibold text-gray-700 mb-2">
+                        <Lock class="w-4 h-4 inline mr-1" />
+                        Confirmar senha <span class="text-red-500">*</span>
+                      </label>
+                      <div class="relative">
+                        <input
+                          v-model="formData.senhaConfirmacao"
+                          :type="showPasswordConfirm ? 'text' : 'password'"
+                          autocomplete="new-password"
+                          minlength="6"
+                          required
+                          class="w-full px-4 py-3 pr-12 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-[#0F3460]"
+                          placeholder="Repita a senha"
+                        />
+                        <button
+                          type="button"
+                          class="absolute right-3 top-3.5 text-gray-400 hover:text-[#0F3460]"
+                          @click="showPasswordConfirm = !showPasswordConfirm"
+                        >
+                          <EyeOff v-if="showPasswordConfirm" class="w-5 h-5" />
+                          <Eye v-else class="w-5 h-5" />
+                        </button>
+                      </div>
                     </div>
                   </div>
 
@@ -774,20 +1368,19 @@ onMounted(loadEvent)
                   <p class="text-sm text-white/80 mb-1">Data</p>
                   <p class="font-semibold text-sm">{{ eventDate }}</p>
                 </div>
-                <div>
-                  <p class="text-sm text-white/80 mb-1">Horário</p>
-                  <p class="font-semibold text-sm">{{ summaryTimeLabel }}</p>
-                </div>
               </div>
 
               <div class="space-y-3 mb-6">
                 <div
                   v-for="item in detailedSelectedItems"
                   :key="`sidebar-${item.id}`"
-                  class="flex justify-between text-sm"
+                  class="text-sm"
                 >
-                  <span>{{ item.name }} ({{ item.quantity }}x)</span>
-                  <span>R$ {{ (item.unitPrice * item.quantity).toFixed(2) }}</span>
+                  <div class="flex justify-between gap-3">
+                    <span>{{ item.name }} ({{ item.quantity }}x)</span>
+                    <span>{{ formatPriceOrFree(item.unitPrice * item.quantity) }}</span>
+                  </div>
+                  <p v-if="item.time" class="mt-1 text-xs text-white/80">{{ item.time }}</p>
                 </div>
                 <div class="flex justify-between text-xs text-white/80">
                   <span>Quantidade total</span>
@@ -798,7 +1391,7 @@ onMounted(loadEvent)
               <div class="border-t border-white/20 pt-4 mb-6">
                 <div class="flex justify-between text-lg font-bold">
                   <span>Total</span>
-                  <span>R$ {{ total.toFixed(2) }}</span>
+                  <span>{{ formatPriceOrFree(total) }}</span>
                 </div>
               </div>
 
@@ -827,7 +1420,7 @@ onMounted(loadEvent)
       <div class="flex items-center justify-between mb-2">
         <div>
           <p class="text-xs text-gray-600">Total</p>
-          <p class="text-lg font-bold text-[#0F3460]">R$ {{ total.toFixed(2) }}</p>
+          <p class="text-lg font-bold text-[#0F3460]">{{ formatPriceOrFree(total) }}</p>
         </div>
         <div v-if="quantity > 0" class="text-right">
           <p class="text-xs text-gray-600">{{ totalQuantityLabel }}</p>
@@ -843,6 +1436,14 @@ onMounted(loadEvent)
     </div>
 
     <Footer />
+
+    <ConfirmDialog
+      v-model:visible="cpfLimitDialogVisible"
+      title="Limite de ingressos"
+      :message="cpfLimitDialogMessage"
+      confirm-label="Entendi"
+      alert-only
+    />
   </div>
 </template>
 

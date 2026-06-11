@@ -1,5 +1,5 @@
 <?php
-$ch = curl_init('https://api.buysystem.com.br/scripts/gerar_token_admin.php');
+$ch = curl_init('https://api.miranteedileusaloz.com.br/scripts/gerar_token_admin.php');
 curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
 curl_setopt($ch, CURLOPT_POST, true);
 curl_setopt($ch, CURLOPT_CAINFO, 'C:\wamp64\bin\php\php8.3.14\extras\ssl\cacert.pem');

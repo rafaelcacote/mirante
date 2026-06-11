@@ -19,8 +19,12 @@ export const cadastrarCliente = (dados) =>
 export const loginCliente = (login, senha) =>
   apidogService.loginCliente(login, senha)
 
+export const alterarSenhaCliente = (dados) =>
+  apidogService.alterarSenhaCliente(dados)
+
 export default {
   buscarClientes,
   cadastrarCliente,
   loginCliente,
+  alterarSenhaCliente,
 }

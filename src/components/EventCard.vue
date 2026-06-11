@@ -1,7 +1,7 @@
 <script setup>
 import { computed } from 'vue'
 import { useRouter } from 'vue-router'
-import { ArrowRight, Calendar, MapPin, Users } from 'lucide-vue-next'
+import { ArrowRight, Calendar, MapPin } from 'lucide-vue-next'
 
 import Button from '@/components/ui/Button.vue'
 
@@ -10,21 +10,41 @@ const props = defineProps({
   title: { type: String, required: true },
   date: { type: String, required: true },
   time: { type: String, required: true },
-  location: { type: String, required: true },
-  capacity: { type: Number, required: true },
+  location: { type: String, default: '' },
+  capacity: { type: Number, default: null },
   available: { type: Number, required: true },
   price: { type: Number, required: true },
+  valorMin: { type: Number, default: null },
+  valorMax: { type: Number, default: null },
   image: { type: String, required: true },
   badge: { type: String, default: '' },
 })
 
 const router = useRouter()
 
-const occupancyPercentage = computed(() => ((props.capacity - props.available) / props.capacity) * 100)
+const occupancyPercentage = computed(() => {
+  const capacity = Number(props.capacity)
+  const available = Number(props.available || 0)
+  if (!Number.isFinite(capacity) || capacity <= 0) return 0
+  const percentage = ((capacity - available) / capacity) * 100
+  return Math.max(0, Math.min(100, percentage))
+})
 
 const handleBuy = () => {
   router.push(`/evento/${props.id}`)
 }
+
+const displayPriceMin = computed(() => {
+  const value = Number.isFinite(Number(props.valorMin)) ? Number(props.valorMin) : Number(props.price || 0)
+  return Number.isFinite(value) ? value : 0
+})
+
+const displayPriceMax = computed(() => {
+  const value = Number.isFinite(Number(props.valorMax)) ? Number(props.valorMax) : displayPriceMin.value
+  return Number.isFinite(value) ? value : displayPriceMin.value
+})
+
+const isFreeEvent = computed(() => displayPriceMin.value === 0 && displayPriceMax.value === 0)
 </script>
 
 <template>
@@ -36,8 +56,9 @@ const handleBuy = () => {
     @keydown.enter.prevent="handleBuy"
     @keydown.space.prevent="handleBuy"
   >
-    <div class="relative h-48 overflow-hidden">
-      <img :src="image" :alt="title" class="w-full h-full object-cover group-hover:scale-110 transition-transform duration-300" />
+    <!-- Capa do evento: proporção 680×480 (conforme briefing) -->
+    <div class="relative aspect-[680/480] w-full overflow-hidden">
+      <img :src="image" :alt="title" class="h-full w-full object-cover group-hover:scale-110 transition-transform duration-300" />
       <div class="absolute inset-0 bg-gradient-to-t from-black/60 to-transparent" />
       <div
         v-if="badge"
@@ -54,15 +75,11 @@ const handleBuy = () => {
       <div class="space-y-3 mb-6">
         <div class="flex items-center gap-2 text-gray-600">
           <Calendar class="w-4 h-4" />
-          <span class="text-sm">{{ date }} às {{ time }}</span>
+          <span class="text-sm">{{ time ? `${date} a partir das ${time}` : date }}</span>
         </div>
         <div class="flex items-center gap-2 text-gray-600">
           <MapPin class="w-4 h-4" />
-          <span class="text-sm">{{ location }}</span>
-        </div>
-        <div class="flex items-center gap-2 text-gray-600">
-          <Users class="w-4 h-4" />
-          <span class="text-sm">{{ available }} de {{ capacity }} lugares</span>
+          <span class="text-sm">{{ location || 'Não informado' }}</span>
         </div>
       </div>
 
@@ -81,14 +98,15 @@ const handleBuy = () => {
 
       <div class="flex items-center justify-between">
         <div>
-          <p class="text-xs text-gray-600 mb-1">A partir de</p>
-          <p class="text-2xl font-bold text-[#0F3460]">R$ {{ price.toFixed(2) }}</p>
+          <p v-if="isFreeEvent" class="text-xs text-gray-600 mb-1">Ingresso Gratuito</p>
+          <p v-else class="text-xs text-gray-600 mb-1">A partir de</p>
+          <p v-if="!isFreeEvent" class="text-2xl font-bold text-[#0F3460]">R$ {{ displayPriceMin.toFixed(2) }}</p>
         </div>
         <Button
           class="bg-[#D4AF37] text-[#0F3460] hover:bg-white font-semibold flex items-center gap-2"
           @click.stop="handleBuy"
         >
-          Comprar
+          Adquirir Ingresso
           <ArrowRight class="w-4 h-4" />
         </Button>
       </div>

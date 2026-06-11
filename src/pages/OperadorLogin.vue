@@ -4,7 +4,7 @@ import { useRouter } from 'vue-router'
 import { ArrowLeft, Eye, EyeOff, Lock, LogIn, Mail } from 'lucide-vue-next'
 
 import Button from '@/components/ui/Button.vue'
-import logoMirante from '@/assets/images/logo-colorido.png'
+import logoMirante from '@/assets/images/logo_mirante.png'
 import { apidogService } from '@/api/services/apidog.js'
 
 const router = useRouter()

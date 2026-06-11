@@ -1,13 +1,39 @@
 <script setup>
 import { reactive, ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { ArrowLeft, Eye, EyeOff, Lock, LogIn, Mail, UserPlus } from 'lucide-vue-next'
 
+import ClienteDocumentoFields from '@/components/ClienteDocumentoFields.vue'
+import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import Button from '@/components/ui/Button.vue'
-import logoMirante from '@/assets/images/logo-colorido.png'
-import { apidogService } from '@/api/services/apidog.js'
+import logoMirante from '@/assets/images/logo_mirante.png'
+import {
+  apidogService,
+  CLIENTE_LOGIN_ERROR_MESSAGE,
+  normalizeDataNascimento,
+} from '@/api/services/apidog.js'
+import {
+  NACIONALIDADE_BRASILEIRO,
+  humanizeCadastroError,
+  normalizeDocumentoForApi,
+  onlyCpfDigits,
+  validateClienteDocumento,
+} from '@/utils/clienteDocumento.js'
 
 const router = useRouter()
+const route = useRoute()
+
+function safeRedirectPath(raw) {
+  if (raw == null || typeof raw !== 'string') return null
+  const s = raw.trim()
+  if (!s.startsWith('/') || s.startsWith('//')) return null
+  return s
+}
+
+async function goAfterClienteAuth() {
+  const next = safeRedirectPath(route.query.redirect)
+  await router.push(next || { name: 'my-tickets' })
+}
 
 const mode = ref('login')
 
@@ -19,33 +45,23 @@ const loginForm = reactive({
 const cadastroForm = reactive({
   nome: '',
   email: '',
-  cpf: '',
+  nacionalidade: NACIONALIDADE_BRASILEIRO,
+  documento: '',
+  data_nascimento: '',
   senha: '',
   senhaConfirmacao: '',
 })
+
+const maxBirthDate = new Date().toISOString().slice(0, 10)
 
 const showPasswordLogin = ref(false)
 const showPasswordCadastro = ref(false)
 const showPasswordCadastro2 = ref(false)
 const isLoading = ref(false)
 const errorMessage = ref('')
+const forgotModalVisible = ref(false)
 
-function onlyCpfDigits(v) {
-  return String(v || '').replace(/\D/g, '').slice(0, 11)
-}
-
-function formatCpfDisplay(digits) {
-  const d = onlyCpfDigits(digits)
-  if (d.length <= 3) return d
-  if (d.length <= 6) return `${d.slice(0, 3)}.${d.slice(3)}`
-  if (d.length <= 9) return `${d.slice(0, 3)}.${d.slice(3, 6)}.${d.slice(6)}`
-  return `${d.slice(0, 3)}.${d.slice(3, 6)}.${d.slice(6, 9)}-${d.slice(9)}`
-}
-
-function onCpfInput(e) {
-  cadastroForm.cpf = onlyCpfDigits(e.target.value)
-  e.target.value = formatCpfDisplay(cadastroForm.cpf)
-}
+const FORGOT_PASSWORD_URL = 'https://api.miranteedileusaloz.com.br/v2/forgot'
 
 function pickCustomerId(payload) {
   const p = payload?.data ?? payload
@@ -65,19 +81,59 @@ function setMode(next) {
   errorMessage.value = ''
 }
 
+function openForgotPasswordModal() {
+  forgotModalVisible.value = true
+}
+
+function handleForgotPassword() {
+  window.open(FORGOT_PASSWORD_URL, '_blank', 'noopener,noreferrer')
+}
+
+const EMAIL_LOGIN_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+
+function validateLoginInput(rawLogin, senha) {
+  if (!rawLogin) {
+    return 'Informe seu e-mail ou CPF.'
+  }
+  if (!senha) {
+    return 'Informe sua senha.'
+  }
+  if (rawLogin.includes('@')) {
+    if (!EMAIL_LOGIN_RE.test(rawLogin)) {
+      return 'Informe um e-mail válido para entrar.'
+    }
+    return null
+  }
+  const cpf = rawLogin.replace(/\D/g, '')
+  if (cpf.length !== 11) {
+    return 'Informe um CPF válido com 11 dígitos ou um e-mail válido.'
+  }
+  return null
+}
+
+function normalizeLoginForSubmit(rawLogin) {
+  if (rawLogin.includes('@')) return rawLogin
+  return rawLogin.replace(/\D/g, '')
+}
+
 async function handleLogin() {
-  const login = String(loginForm.login || '').trim()
+  const rawLogin = String(loginForm.login || '').trim()
   const senha = loginForm.senha
-  if (!login || !senha) return
+  const validationError = validateLoginInput(rawLogin, senha)
+  if (validationError) {
+    errorMessage.value = validationError
+    return
+  }
+  const login = normalizeLoginForSubmit(rawLogin)
 
   isLoading.value = true
   errorMessage.value = ''
 
   try {
     await apidogService.loginCliente(login, senha)
-    await router.push('/meus-ingressos')
-  } catch (err) {
-    errorMessage.value = err?.message || 'Não foi possível entrar. Verifique login e senha.'
+    await goAfterClienteAuth()
+  } catch {
+    errorMessage.value = CLIENTE_LOGIN_ERROR_MESSAGE
   } finally {
     isLoading.value = false
   }
@@ -88,16 +144,28 @@ async function handleCadastro() {
 
   const nome = String(cadastroForm.nome || '').trim()
   const email = String(cadastroForm.email || '').trim()
-  const cpf = onlyCpfDigits(cadastroForm.cpf)
+  const dataNascimento = normalizeDataNascimento(cadastroForm.data_nascimento)
   const senha = cadastroForm.senha
   const senhaConfirmacao = cadastroForm.senhaConfirmacao
+  const documentoError = validateClienteDocumento({
+    nacionalidade: cadastroForm.nacionalidade,
+    documento: cadastroForm.documento,
+  })
+  const { cpf, estrangeiro } = normalizeDocumentoForApi({
+    nacionalidade: cadastroForm.nacionalidade,
+    documento: cadastroForm.documento,
+  })
 
-  if (!nome || !email || !cpf || !senha) {
-    errorMessage.value = 'Preencha nome, e-mail, CPF e senha.'
+  if (!nome || !email || !cadastroForm.documento || !cadastroForm.data_nascimento || !senha) {
+    errorMessage.value = 'Preencha todos os campos obrigatórios do cadastro.'
     return
   }
-  if (cpf.length !== 11) {
-    errorMessage.value = 'Informe um CPF válido (11 dígitos).'
+  if (documentoError) {
+    errorMessage.value = documentoError
+    return
+  }
+  if (!dataNascimento) {
+    errorMessage.value = 'Informe uma data de nascimento válida.'
     return
   }
   if (senha.length < 6) {
@@ -116,28 +184,42 @@ async function handleCadastro() {
       nome,
       email,
       cpf,
+      estrangeiro,
+      data_nascimento: dataNascimento,
       senha,
     })
 
     const id = pickCustomerId(created)
+    const profileAfterRegister = {
+      id,
+      nome,
+      email,
+      cpf,
+      passaporte: estrangeiro ? cpf : undefined,
+      estrangeiro,
+      data_nascimento: dataNascimento,
+    }
+    apidogService.startClienteSession(profileAfterRegister)
     localStorage.setItem(
       'mirante_last_customer',
       JSON.stringify({
         email,
         cpf,
+        ...(estrangeiro ? { estrangeiro: true, passaporte: cpf } : {}),
         ...(id != null && id !== '' ? { id } : {}),
+        data_nascimento: dataNascimento,
       }),
     )
 
     try {
       await apidogService.loginCliente(email, senha)
     } catch {
-      // Cadastro ok; login pode falhar se a API ainda não associar senha neste endpoint
+      apidogService.startClienteSession(profileAfterRegister)
     }
 
-    await router.push('/meus-ingressos')
+    await goAfterClienteAuth()
   } catch (err) {
-    errorMessage.value = err?.message || 'Não foi possível concluir o cadastro agora.'
+    errorMessage.value = humanizeCadastroError(err, cadastroForm.nacionalidade)
   } finally {
     isLoading.value = false
   }
@@ -294,6 +376,13 @@ async function handleCadastro() {
               <LogIn v-else class="w-5 h-5" />
               {{ isLoading ? 'Entrando...' : 'Entrar' }}
             </Button>
+            <button
+              type="button"
+              class="w-full text-center text-sm font-semibold text-[#0F3460] hover:text-[#2E8BC0] transition-colors"
+              @click="openForgotPasswordModal"
+            >
+              Esqueci minha senha
+            </button>
           </form>
 
           <form v-else class="space-y-4" @submit.prevent="handleCadastro">
@@ -320,18 +409,20 @@ async function handleCadastro() {
                 class="w-full px-4 py-3 rounded-lg border border-gray-300 text-gray-900 focus:outline-none focus:ring-2 focus:ring-[#0F3460] focus:border-transparent transition"
               />
             </div>
+            <ClienteDocumentoFields
+              v-model:nacionalidade="cadastroForm.nacionalidade"
+              v-model:documento="cadastroForm.documento"
+            />
             <div>
-              <label class="block text-sm font-semibold text-gray-700 mb-2">CPF</label>
+              <label class="block text-sm font-semibold text-gray-700 mb-2">Data de nascimento</label>
               <input
-                :value="formatCpfDisplay(cadastroForm.cpf)"
-                type="text"
-                inputmode="numeric"
-                autocomplete="off"
-                placeholder="000.000.000-00"
+                v-model="cadastroForm.data_nascimento"
+                type="date"
+                name="data_nascimento"
+                autocomplete="bday"
                 required
-                maxlength="14"
+                :max="maxBirthDate"
                 class="w-full px-4 py-3 rounded-lg border border-gray-300 text-gray-900 focus:outline-none focus:ring-2 focus:ring-[#0F3460] focus:border-transparent transition"
-                @input="onCpfInput"
               />
             </div>
             <div>
@@ -406,4 +497,13 @@ async function handleCadastro() {
       </div>
     </div>
   </div>
+
+  <ConfirmDialog
+    v-model:visible="forgotModalVisible"
+    title="Recuperar senha"
+    message="Você será direcionado para a página segura da BuySystem para redefinir sua senha."
+    confirm-label="Redefinir senha"
+    cancel-label="Cancelar"
+    @confirm="handleForgotPassword"
+  />
 </template>

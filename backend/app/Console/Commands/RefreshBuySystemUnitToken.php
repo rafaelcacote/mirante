@@ -33,7 +33,7 @@ class RefreshBuySystemUnitToken extends Command
             $initResponse = Http::timeout(30)
                 ->withOptions($sslOptions)
                 ->acceptJson()
-                ->post('https://api.buysystem.com.br/scripts/gerar-token-init', [
+                ->post('https://api.miranteedileusaloz.com.br/scripts/gerar-token-init', [
                     'bs_tipo' => $tokenType,
                     'pdv_id' => $pdvId,
                     'user_id' => $userId,
@@ -53,7 +53,7 @@ class RefreshBuySystemUnitToken extends Command
                 return self::FAILURE;
             }
 
-            $baseUrl = rtrim((string) config('buysystem.base_url', 'https://api.buysystem.com.br'), '/');
+            $baseUrl = rtrim((string) config('buysystem.base_url', 'https://api.miranteedileusaloz.com.br/v2'), '/');
             $hasV2Prefix = str_ends_with($baseUrl, '/v2');
             $activationCandidates = $hasV2Prefix
                 ? [$baseUrl.'/auth/ativar']

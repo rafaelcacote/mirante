@@ -39,6 +39,8 @@ const ENDPOINTS = {
     BUSCAR: '/clientes',
     LOGIN: '/clientes/login',
     CADASTRAR: '/clientes',
+    /** GET ?cliente_id= — ingressos do visitante autenticado (proxy → BuySystem V2) */
+    TICKETS_BY_CLIENTE: '/clientes/tickets',
   },
 
   // -------------------------------------------------------------------------

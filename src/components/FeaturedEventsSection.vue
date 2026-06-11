@@ -9,87 +9,22 @@ const events = ref([])
 const loading = ref(true)
 const error = ref(null)
 
-// URLs de imagem padrão (simplificadas para evitar problemas de parsing)
-const DEFAULT_IMAGE_DAY = 'https://private-us-east-1.manuscdn.com/sessionFile/ct5iih13rREJzVL8BUQxZf/sandbox/YN3cvVrDfKJXUeY7ppiGs4-img-2_1770038910000_na1fn_aGVyby1taXJhbnRlLXN1bnNldA.png?x-oss-process=image/resize,w_1920,h_1920/format,webp/quality,q_80'
-const DEFAULT_IMAGE_NIGHT = 'https://private-us-east-1.manuscdn.com/sessionFile/ct5iih13rREJzVL8BUQxZf/sandbox/YN3cvVrDfKJXUeY7ppiGs4-img-1_1770038877000_na1fn_aGVyby1taXJhbnRlLW5pZ2h0.png?x-oss-process=image/resize,w_1920,h_1920/format,webp/quality,q_80'
-
-// Eventos padrão caso a API falhe
-const defaultEvents = [
-  {
-    id: 1,
-    title: 'Visita Diurna - Mirante Edileusa Lóz',
-    date: '02 de Fevereiro',
-    time: '15:00',
-    location: 'Boa Vista, RR',
-    capacity: 100,
-    available: 45,
-    price: 0,
-    image: DEFAULT_IMAGE_DAY,
-    badge: 'Gratuito',
-  },
-  {
-    id: 2,
-    title: 'Experiência Premium - Pôr do Sol',
-    date: '03 de Fevereiro',
-    time: '17:30',
-    location: 'Boa Vista, RR',
-    capacity: 50,
-    available: 12,
-    price: 89.9,
-    image: DEFAULT_IMAGE_DAY,
-    badge: 'Quase Lotado',
-  },
-  {
-    id: 3,
-    title: 'Visita Noturna - Mirante Iluminado',
-    date: '04 de Fevereiro',
-    time: '19:00',
-    location: 'Boa Vista, RR',
-    capacity: 80,
-    available: 35,
-    price: 49.9,
-    image: DEFAULT_IMAGE_NIGHT,
-  },
-  {
-    id: 4,
-    title: 'Agendamento em Grupo',
-    date: '05 de Fevereiro',
-    time: '16:00',
-    location: 'Boa Vista, RR',
-    capacity: 200,
-    available: 150,
-    price: 29.9,
-    image: DEFAULT_IMAGE_DAY,
-  },
-]
-
-// Carregar eventos da API
 const loadEvents = async () => {
   loading.value = true
   error.value = null
-  
+
   try {
     const apiEvents = await apidogService.getEventsByPDV()
-    
-    // Se a API retornar eventos, usar eles
-    if (apiEvents && apiEvents.length > 0) {
-      events.value = apiEvents
-    } else {
-      // Caso contrário, usar eventos padrão
-      console.warn('API retornou nenhum evento, usando eventos padrão')
-      events.value = defaultEvents
-    }
+    events.value = Array.isArray(apiEvents) ? apiEvents : []
   } catch (err) {
     console.error('Erro ao carregar eventos da API:', err)
-    error.value = err.message
-    // Em caso de erro, usar eventos padrão
-    events.value = defaultEvents
+    error.value = err.message || 'Falha ao carregar eventos'
+    events.value = []
   } finally {
     loading.value = false
   }
 }
 
-// Carregar eventos quando o componente for montado
 onMounted(() => {
   loadEvents()
 })
@@ -117,7 +52,7 @@ const goToNext = () => {
           <h2 class="heading text-[#0F3460] mb-2">Eventos em Destaque</h2>
           <p class="text-gray-600">Confira as melhores experiências disponíveis agora</p>
         </div>
-        <div class="hidden md:flex gap-2">
+        <div v-if="events.length > 1" class="hidden md:flex gap-2">
           <button
             class="p-3 rounded-full bg-white shadow-lg hover:shadow-xl hover:bg-[#D4AF37] transition-all duration-300"
             @click="goToPrevious"
@@ -133,22 +68,33 @@ const goToNext = () => {
         </div>
       </div>
 
-      <!-- Loading state -->
       <div v-if="loading" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
         <div v-for="i in 4" :key="i" class="bg-gray-200 animate-pulse rounded-2xl h-96"></div>
       </div>
 
-      <!-- Error state -->
-      <div v-else-if="error" class="text-center py-8">
-        <p class="text-red-600 mb-4">Erro ao carregar eventos: {{ error }}</p>
-        <p class="text-gray-600 text-sm">Exibindo eventos padrão</p>
+      <div v-else-if="error" class="text-center py-12 rounded-2xl bg-white border border-gray-100">
+        <p class="text-red-600 mb-2">Não foi possível carregar os eventos.</p>
+        <p class="text-gray-600 text-sm mb-4">{{ error }}</p>
+        <button
+          type="button"
+          class="text-[#0F3460] font-medium underline hover:text-[#2E8BC0]"
+          @click="loadEvents"
+        >
+          Tentar novamente
+        </button>
       </div>
 
-      <!-- Events grid -->
+      <div
+        v-else-if="events.length === 0"
+        class="text-center py-12 rounded-2xl bg-white border border-gray-100"
+      >
+        <p class="text-gray-600 text-lg">Nenhum evento disponível no momento.</p>
+        <p class="text-gray-500 text-sm mt-2">Volte em breve para conferir novas experiências.</p>
+      </div>
+
       <div v-else class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
         <EventCard v-for="event in events" :key="event.id" v-bind="event" />
       </div>
     </div>
   </section>
 </template>
-

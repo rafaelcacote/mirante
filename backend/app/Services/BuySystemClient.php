@@ -12,7 +12,7 @@ class BuySystemClient
     private const CACHE_KEY = 'buysystem.token_state';
     private const LOCK_KEY = 'buysystem.token.lock';
     private const RENEW_WINDOW_SECONDS = 120;
-    private const INIT_ENDPOINT = 'https://api.buysystem.com.br/scripts/gerar-token-init';
+    private const INIT_ENDPOINT = 'https://api.miranteedileusaloz.com.br/scripts/gerar-token-init';
 
     private function baseUrlHasV2Prefix(): bool
     {
@@ -374,6 +374,8 @@ class BuySystemClient
             ?? $rawBody
             ?? ('HTTP '.$response->status()));
 
+        $errorMessage = $this->sanitizeErrorMessage($errorMessage, $response->status());
+
         throw new RuntimeException(trim($errorMessage) !== '' ? $errorMessage : ('HTTP '.$response->status()));
     }
 
@@ -481,6 +483,23 @@ class BuySystemClient
     {
         $state = Cache::get(self::CACHE_KEY, []);
         return is_array($state) ? $state : [];
+    }
+
+    private function sanitizeErrorMessage(string $message, int $status): string
+    {
+        $raw = trim($message);
+        if ($raw === '') {
+            return 'HTTP '.$status;
+        }
+
+        if (preg_match('/^\s*<!doctype/i', $raw) === 1
+            || preg_match('/^\s*<html[\s>]/i', $raw) === 1
+            || str_contains($raw, '<title>404')
+            || strlen($raw) > 400) {
+            return 'HTTP '.$status;
+        }
+
+        return $raw;
     }
 
     private function isAuthErrorMessage(string $message): bool

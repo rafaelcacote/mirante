@@ -119,7 +119,7 @@ defineEmits(['update:visible'])
             <div class="flex items-start gap-3">
               <i class="pi pi-check-circle text-[#2E8BC0] mt-1"></i>
               <p class="text-gray-700">
-                Cada <strong>CPF pode emitir até 4 ingressos</strong> para o Mirante
+                O <strong>limite de ingressos por CPF</strong> é definido pelo evento e validado no momento da reserva
               </p>
             </div>
             <div class="flex items-start gap-3">

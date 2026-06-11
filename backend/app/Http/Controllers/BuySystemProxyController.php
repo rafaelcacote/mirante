@@ -6,6 +6,8 @@ use App\Services\BuySystemClient;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Validation\Rule;
+use Illuminate\Support\Str;
 use RuntimeException;
 
 class BuySystemProxyController extends Controller
@@ -23,7 +25,12 @@ class BuySystemProxyController extends Controller
         ]);
 
         $suffix = $query !== [] ? '?'.http_build_query($query) : '';
-        return $this->handle(fn () => $this->client->get('/eventos'.$suffix));
+        $candidates = [
+            '/eventos/listar'.$suffix,
+            '/eventos'.$suffix,
+        ];
+
+        return $this->handle(fn () => $this->client->firstSuccessfulGet($candidates));
     }
 
     public function eventDetail(Request $request, string $eventId): JsonResponse
@@ -35,7 +42,69 @@ class BuySystemProxyController extends Controller
         ]);
 
         $suffix = '?'.http_build_query($query);
-        return $this->handle(fn () => $this->client->get('/eventos/detalhar'.$suffix));
+        return $this->handle(function () use ($suffix, $eventId, $query) {
+            $detail = $this->client->get('/eventos/detalhar'.$suffix);
+            $event = $this->extractEventDetailPayload($detail);
+
+            if (!is_array($event)) {
+                return $detail;
+            }
+
+            if (!$this->eventNeedsListFallback($event)) {
+                return $detail;
+            }
+
+            $listQuery = array_filter([
+                'pdv_id' => $query['pdv_id'] ?? config('buysystem.pdv_id'),
+            ]);
+            $listSuffix = $listQuery !== [] ? '?'.http_build_query($listQuery) : '';
+            $listCandidates = [
+                '/eventos/listar'.$listSuffix,
+                '/eventos'.$listSuffix,
+            ];
+            $listResponse = $this->client->firstSuccessfulGet($listCandidates);
+            $fromList = $this->findEventInListResponse($listResponse, $eventId, $event);
+
+            if (!is_array($fromList)) {
+                return $detail;
+            }
+
+            $merged = $event;
+            if ($this->isMissingEventCapacity($event) && !$this->isMissingEventCapacity($fromList)) {
+                $merged['capacidade_total'] = $fromList['capacidade_total'] ?? ($fromList['estatisticas']['capacidade_total'] ?? null);
+                $merged['vendidos_total'] = $fromList['vendidos_total'] ?? ($fromList['estatisticas']['vendidos_total'] ?? null);
+                if (isset($fromList['estatisticas']) && is_array($fromList['estatisticas'])) {
+                    $merged['estatisticas'] = array_merge($merged['estatisticas'] ?? [], $fromList['estatisticas']);
+                }
+            }
+            if ($this->isMissingEventTime($event) && !$this->isMissingEventTime($fromList)) {
+                if (isset($fromList['horario_inicio'])) $merged['horario_inicio'] = $fromList['horario_inicio'];
+                if (isset($fromList['hora_inicio'])) $merged['hora_inicio'] = $fromList['hora_inicio'];
+                if (isset($fromList['hora'])) $merged['hora'] = $fromList['hora'];
+                if (isset($fromList['horario'])) $merged['horario'] = $fromList['horario'];
+            }
+            if ($this->isMissingEventDate($event) && !$this->isMissingEventDate($fromList)) {
+                if (isset($fromList['data_inicio'])) $merged['data_inicio'] = $fromList['data_inicio'];
+                if (isset($fromList['data'])) $merged['data'] = $fromList['data'];
+                if (isset($fromList['data_evento'])) $merged['data_evento'] = $fromList['data_evento'];
+                if (isset($fromList['date'])) $merged['date'] = $fromList['date'];
+            }
+            if ($this->isMissingEventLocation($event) && !$this->isMissingEventLocation($fromList)) {
+                if (isset($fromList['local'])) $merged['local'] = $fromList['local'];
+                if (isset($fromList['localizacao'])) $merged['localizacao'] = $fromList['localizacao'];
+                if (isset($fromList['location'])) $merged['location'] = $fromList['location'];
+                if (isset($fromList['endereco'])) $merged['endereco'] = $fromList['endereco'];
+                if (isset($fromList['cidade'])) $merged['cidade'] = $fromList['cidade'];
+                if (isset($fromList['uf'])) $merged['uf'] = $fromList['uf'];
+            }
+
+            if (array_key_exists('data', $detail) && is_array($detail['data'])) {
+                $detail['data'] = $merged;
+                return $detail;
+            }
+
+            return $merged;
+        });
     }
 
     public function eventSessions(Request $request, string $eventId): JsonResponse
@@ -149,15 +218,58 @@ class BuySystemProxyController extends Controller
             'senha' => 'required|string',
         ]);
 
-        return $this->handle(fn () => $this->client->post('/clientes/login', [
-            'login' => $request->input('login'),
-            'senha' => $request->input('senha'),
-        ]));
+        return $this->handle(function () use ($request) {
+            try {
+                $response = $this->client->post('/clientes/login', [
+                    'login' => $request->input('login'),
+                    'senha' => $request->input('senha'),
+                ]);
+
+                if ($response === []) {
+                    throw new RuntimeException('E-mail ou senha incorretos.');
+                }
+
+                return $response;
+            } catch (RuntimeException) {
+                throw new RuntimeException('E-mail ou senha incorretos.');
+            }
+        });
+    }
+
+    /**
+     * Ingressos do cliente logado (BuySystem V2: /clientes/tickets ou /v2/clientes/tickets).
+     */
+    public function listarIngressosCliente(Request $request): JsonResponse
+    {
+        $request->validate([
+            'cliente_id' => 'required|integer|min:1',
+        ]);
+
+        $clienteId = (int) $request->query('cliente_id');
+        $suffix = '?'.http_build_query(['cliente_id' => $clienteId]);
+
+        $baseUrl = rtrim((string) config('buysystem.base_url'), '/');
+        $endsV2 = str_ends_with($baseUrl, '/v2');
+
+        $candidates = $endsV2
+            ? ["/clientes/tickets{$suffix}"]
+            : [
+                "/v2/clientes/tickets{$suffix}",
+                "/clientes/tickets{$suffix}",
+            ];
+
+        return $this->handle(fn () => $this->client->firstSuccessfulGet($candidates));
     }
 
     public function buscarClientes(Request $request): JsonResponse
     {
-        $cpf   = $request->query('cpf')   ? preg_replace('/\D+/', '', (string) $request->query('cpf'))   : null;
+        $cpfInput = $request->query('cpf');
+        $cpf = null;
+        if ($cpfInput !== null && $cpfInput !== '') {
+            $cpf = preg_match('/[A-Za-z]/', (string) $cpfInput)
+                ? strtoupper(trim((string) $cpfInput))
+                : preg_replace('/\D+/', '', (string) $cpfInput);
+        }
         $email = $request->query('email') ? trim((string) $request->query('email')) : null;
         $nome  = $request->query('nome')  ? trim((string) $request->query('nome'))  : null;
 
@@ -180,6 +292,7 @@ class BuySystemProxyController extends Controller
     public function cadastrarCliente(Request $request): JsonResponse
     {
         $request->validate([
+            'cliente_id'      => 'nullable|integer',
             'nome'            => 'required|string',
             'email'           => 'required|email',
             'cpf'             => 'required|string',
@@ -189,12 +302,31 @@ class BuySystemProxyController extends Controller
             'numero'          => 'nullable|string',
             'complemento'     => 'nullable|string',
             'data_nascimento' => 'nullable|string',
+            'estrangeiro'     => 'nullable|boolean',
+            'passaporte'      => 'nullable|string',
         ]);
 
+        $passaporteInput = strtoupper(trim((string) $request->input('passaporte')));
+        $cpfRaw = (string) $request->input('cpf');
+        $estrangeiro = $request->boolean('estrangeiro')
+            || $passaporteInput !== ''
+            || preg_match('/[A-Za-z]/', $cpfRaw) === 1;
+
+        $documentoEstrangeiro = $passaporteInput !== ''
+            ? $passaporteInput
+            : strtoupper(trim($cpfRaw));
+
+        $cpfNormalizado = $estrangeiro
+            ? $documentoEstrangeiro
+            : preg_replace('/\D+/', '', $cpfRaw);
+
         $payload = array_filter([
+            'cliente_id'      => $request->filled('cliente_id') ? (int) $request->input('cliente_id') : null,
             'nome'            => $request->input('nome'),
             'email'           => $request->input('email'),
-            'cpf'             => preg_replace('/\D+/', '', (string) $request->input('cpf')),
+            'cpf'             => $cpfNormalizado,
+            'passaporte'      => $estrangeiro ? $documentoEstrangeiro : null,
+            'estrangeiro'     => $estrangeiro ? true : null,
             'senha'           => $request->filled('senha') ? $request->input('senha') : null,
             'telefone'        => $request->filled('telefone')
                                     ? preg_replace('/\D+/', '', (string) $request->input('telefone'))
@@ -219,29 +351,96 @@ class BuySystemProxyController extends Controller
      */
     public function checkout(Request $request): JsonResponse
     {
+        $pagamentoMetodosPermitidos = ['debito', 'credito', 'pix', 'dinheiro', 'cortesia'];
+        $pagamento = $request->input('pagamento');
+        if (! is_array($pagamento)) {
+            $pagamento = [];
+        }
+        $metodo = strtolower(trim((string) ($pagamento['metodo'] ?? '')));
+        if (! in_array($metodo, $pagamentoMetodosPermitidos, true)) {
+            $metodo = 'pix';
+        }
+        $pagamento['metodo'] = $metodo;
+        // Normaliza observacoes: aceita null/ausente/string vazia — o middleware
+        // ConvertEmptyStringsToNull converte "" para null antes do controller rodar.
+        $pagamento['observacoes'] = (string) ($pagamento['observacoes'] ?? '');
+        $request->merge(['pagamento' => $pagamento]);
+
         $request->validate([
             'cliente_id'      => 'required|integer',
             'evento_id'       => 'required|integer',
-            'idempotency_key' => 'required|string',
+            'idempotency_key' => 'nullable|string',
             'itens'           => 'required|array',
             'pagamento'       => 'required|array',
-            'pagamento.metodo'     => 'required|string',
-            'pagamento.observacoes' => 'required|string',
+            'pagamento.metodo'      => ['required', 'string', Rule::in($pagamentoMetodosPermitidos)],
+            'pagamento.observacoes' => 'nullable|string',
         ]);
 
-        $idempotencyKey = $request->input('idempotency_key');
+        $idempotencyKey = trim((string) $request->input('idempotency_key', ''));
+        if ($idempotencyKey === '') {
+            $idempotencyKey = sprintf(
+                '%d-%d-%d-sit',
+                (int) $request->input('cliente_id'),
+                (int) $request->input('evento_id'),
+                time()
+            );
+        }
         // Garante sufixo -sit para checkout de site/app
         if (! str_ends_with($idempotencyKey, '-sit')) {
             $idempotencyKey .= '-sit';
         }
 
-        return $this->handle(fn () => $this->client->post('/checkout', [
-            'cliente_id'      => $request->input('cliente_id'),
-            'evento_id'       => $request->input('evento_id'),
+        $traceId = (string) Str::uuid();
+        $itensIn = $request->input('itens', []);
+        $itensNormalized = $this->normalizeCheckoutItens(is_array($itensIn) ? $itensIn : []);
+        if ($itensNormalized === []) {
+            return response()->json(['message' => 'Lista de itens do checkout vazia ou inválida.'], 422);
+        }
+
+        $pagamentoPayload = $request->input('pagamento', []);
+        $pagamentoPayload['observacoes'] = (string) ($pagamentoPayload['observacoes'] ?? '');
+
+        $payload = [
+            'cliente_id'      => (int) $request->input('cliente_id'),
+            'evento_id'       => (int) $request->input('evento_id'),
             'idempotency_key' => $idempotencyKey,
-            'itens'           => $request->input('itens'),
-            'pagamento'       => $request->input('pagamento'),
-        ]), 201);
+            'itens'           => $itensNormalized,
+            'pagamento'       => $pagamentoPayload,
+        ];
+
+        $pdvId = config('buysystem.pdv_id');
+        if ($pdvId !== null && $pdvId !== '') {
+            $payload['pdv_id'] = is_numeric($pdvId) ? (int) $pdvId : $pdvId;
+        }
+
+        $clienteId = (int) $request->input('cliente_id');
+
+        return $this->handle(function () use ($payload, $traceId, $clienteId, $itensNormalized) {
+            try {
+                $response = $this->client->post('/checkout', $payload);
+
+                if (is_array($response) && array_key_exists('success', $response) && $response['success'] === false) {
+                    $msg = (string) ($response['message'] ?? 'Checkout recusado pela BuySystem.');
+                    $code = isset($response['error']['code']) && is_string($response['error']['code'])
+                        ? ' ['.$response['error']['code'].']'
+                        : '';
+                    throw new RuntimeException($msg.$code);
+                }
+
+                if ($this->checkoutResponseNeedsTicketEnrichment($response)) {
+                    $response = $this->buildCheckoutResponseFromClienteTickets($clienteId, $itensNormalized);
+                }
+
+                return $response;
+            } catch (\Throwable $error) {
+                \Log::error('BuySystem checkout error (upstream -> proxy)', [
+                    'trace_id' => $traceId,
+                    'message' => $error->getMessage(),
+                    'class' => get_class($error),
+                ]);
+                throw $error;
+            }
+        }, 201);
     }
 
     /**
@@ -388,7 +587,7 @@ class BuySystemProxyController extends Controller
                     'message' => 'Parâmetro unit_token é obrigatório',
                     'instructions' => [
                         '1. Execute no PowerShell:',
-                        '   Invoke-WebRequest -Method POST -Uri "https://api.buysystem.com.br/scripts/gerar_token_admin.php"',
+                        '   Invoke-WebRequest -Method POST -Uri "https://api.miranteedileusaloz.com.br/scripts/gerar_token_admin.php"',
                         '2. Copie o token retornado',
                         '3. Atualize o .env com: BUYSYSTEM_UNIT_TOKEN=seu_novo_token',
                         '4. Ou envie via POST para este endpoint: {"unit_token": "seu_novo_token"}',
@@ -446,6 +645,189 @@ class BuySystemProxyController extends Controller
     // HELPERS PRIVADOS
     // =========================================================================
 
+    /**
+     * @param  array<int, mixed>  $itens
+     * @return array<int, array<string, mixed>>
+     */
+    private function normalizeCheckoutItens(array $itens): array
+    {
+        $out = [];
+        foreach ($itens as $item) {
+            if (! is_array($item)) {
+                continue;
+            }
+            $row = [
+                'setor_id' => (int) ($item['setor_id'] ?? 0),
+                'quantidade' => max(1, (int) ($item['quantidade'] ?? 1)),
+            ];
+            if (isset($item['ingresso_id']) && $item['ingresso_id'] !== null && $item['ingresso_id'] !== '') {
+                $row['ingresso_id'] = (int) $item['ingresso_id'];
+            }
+            if (isset($item['lote_id']) && $item['lote_id'] !== null && $item['lote_id'] !== '') {
+                $row['lote_id'] = (int) $item['lote_id'];
+            }
+            $out[] = $row;
+        }
+
+        return $out;
+    }
+
+    /**
+     * A API Mirante/BuySystem pode responder `[]` no POST /checkout mesmo com ingresso criado.
+     */
+    private function checkoutResponseNeedsTicketEnrichment(mixed $response): bool
+    {
+        if ($response === [] || $response === null) {
+            return true;
+        }
+
+        if (! is_array($response)) {
+            return false;
+        }
+
+        if (array_is_list($response)) {
+            return $response === [];
+        }
+
+        if (($response['success'] ?? null) === false) {
+            return false;
+        }
+
+        $data = $response['data'] ?? null;
+        if (! is_array($data)) {
+            return true;
+        }
+
+        $tickets = $data['tickets'] ?? null;
+        if (is_array($tickets) && $tickets !== []) {
+            return false;
+        }
+
+        return true;
+    }
+
+    /**
+     * Monta envelope V2 a partir dos ingressos recém-criados do cliente.
+     *
+     * @param  array<int, array<string, mixed>>  $itens
+     * @return array<string, mixed>
+     */
+    private function buildCheckoutResponseFromClienteTickets(int $clienteId, array $itens): array
+    {
+        $requestedCount = 0;
+        foreach ($itens as $item) {
+            $requestedCount += max(1, (int) ($item['quantidade'] ?? 1));
+        }
+        $requestedCount = max(1, $requestedCount);
+
+        $suffix = '?'.http_build_query(['cliente_id' => $clienteId]);
+        $baseUrl = rtrim((string) config('buysystem.base_url'), '/');
+        $endsV2 = str_ends_with($baseUrl, '/v2');
+        $candidates = $endsV2
+            ? ["/clientes/tickets{$suffix}"]
+            : [
+                "/v2/clientes/tickets{$suffix}",
+                "/clientes/tickets{$suffix}",
+            ];
+
+        $listResponse = $this->client->firstSuccessfulGet($candidates);
+        $rows = $this->extractFirstListFromPayload($listResponse) ?? [];
+        if ($rows === []) {
+            throw new RuntimeException('Checkout concluído, mas não foi possível recuperar os ingressos gerados.');
+        }
+
+        usort($rows, function (array $a, array $b): int {
+            $ta = strtotime((string) ($a['data_compra'] ?? $a['created_at'] ?? '')) ?: 0;
+            $tb = strtotime((string) ($b['data_compra'] ?? $b['created_at'] ?? '')) ?: 0;
+
+            return $tb <=> $ta;
+        });
+
+        $selected = array_slice($rows, 0, $requestedCount);
+        $tickets = array_map(fn (array $row): array => $this->normalizeTicketRowForCheckout($row), $selected);
+
+        $pagamento = null;
+        foreach ($selected as $row) {
+            if (isset($row['pagamento']) && is_array($row['pagamento'])) {
+                $pagamento = $row['pagamento'];
+                break;
+            }
+        }
+
+        return [
+            'success' => true,
+            'message' => 'Checkout finalizado',
+            'data' => [
+                'pagamento' => $pagamento ?? [],
+                'pagamento_id' => $pagamento['id'] ?? $pagamento['pagamento_id'] ?? null,
+                'tickets' => $tickets,
+            ],
+            'meta' => [],
+            'error' => null,
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $row
+     * @return array<string, mixed>
+     */
+    private function normalizeTicketRowForCheckout(array $row): array
+    {
+        return [
+            'id' => $row['ticket_id'] ?? $row['id'] ?? null,
+            'codigo' => $row['codigo'] ?? $row['qrcode'] ?? null,
+            'qrcode' => $row['qrcode'] ?? $row['codigo'] ?? null,
+            'hash' => $row['hash'] ?? null,
+            'status' => $row['status'] ?? 'ativo',
+            'evento_id' => $row['evento']['id'] ?? $row['evento_id'] ?? null,
+            'setor_id' => $row['setor']['id'] ?? $row['setor_id'] ?? null,
+            'ingresso_id' => $row['ingresso']['id'] ?? $row['ingresso_id'] ?? null,
+            'lote_id' => $row['lote']['id'] ?? $row['lote_id'] ?? null,
+        ];
+    }
+
+    /**
+     * @param  mixed  $payload
+     * @return array<int, mixed>|null
+     */
+    private function extractFirstListFromPayload(mixed $payload): ?array
+    {
+        if (!is_array($payload)) {
+            return null;
+        }
+
+        if (array_is_list($payload)) {
+            return $payload;
+        }
+
+        $normalized = $payload;
+        if (($normalized['success'] ?? null) === true && isset($normalized['data'])) {
+            $normalized = $normalized['data'];
+        }
+
+        if (!is_array($normalized)) {
+            return null;
+        }
+
+        if (array_is_list($normalized)) {
+            return $normalized;
+        }
+
+        foreach (['tickets', 'ingressos', 'compras', 'vendas', 'pagamentos', 'results', 'items', 'list', 'data'] as $key) {
+            if (isset($normalized[$key]) && is_array($normalized[$key]) && array_is_list($normalized[$key])) {
+                return $normalized[$key];
+            }
+        }
+
+        foreach ($normalized as $value) {
+            if (is_array($value) && array_is_list($value)) {
+                return $value;
+            }
+        }
+
+        return null;
+    }
+
     private function resolvePdvId(Request $request): string
     {
         $pdvId = (string) ($request->query('pdv_id', config('buysystem.pdv_id')));
@@ -454,6 +836,110 @@ class BuySystemProxyController extends Controller
         }
 
         return rawurlencode($pdvId);
+    }
+
+    /**
+     * @param  array<string, mixed>  $detail
+     * @return array<string, mixed>|null
+     */
+    private function extractEventDetailPayload(array $detail): ?array
+    {
+        $payload = $detail['data'] ?? $detail;
+        if (!is_array($payload)) return null;
+        if (isset($payload['data']) && is_array($payload['data'])) $payload = $payload['data'];
+        if (isset($payload['evento']) && is_array($payload['evento'])) return $payload['evento'];
+        if (isset($payload['event']) && is_array($payload['event'])) return $payload['event'];
+        if (array_is_list($payload)) return isset($payload[0]) && is_array($payload[0]) ? $payload[0] : null;
+        return $payload;
+    }
+
+    /**
+     * @param  array<string, mixed>  $event
+     */
+    private function eventNeedsListFallback(array $event): bool
+    {
+        return $this->isMissingEventCapacity($event)
+            || $this->isMissingEventTime($event)
+            || $this->isMissingEventDate($event)
+            || $this->isMissingEventLocation($event);
+    }
+
+    /**
+     * @param  array<string, mixed>  $event
+     */
+    private function isMissingEventCapacity(array $event): bool
+    {
+        $stats = $event['estatisticas'] ?? null;
+        $cap = is_array($stats)
+            ? ($stats['capacidade_total'] ?? null)
+            : ($event['capacidade_total'] ?? $event['capacidade'] ?? $event['total_vagas'] ?? null);
+        return !is_numeric($cap) || (float) $cap <= 0;
+    }
+
+    /**
+     * @param  array<string, mixed>  $event
+     */
+    private function isMissingEventTime(array $event): bool
+    {
+        $time = $event['horario_inicio'] ?? $event['hora_inicio'] ?? $event['hora'] ?? $event['horario'] ?? null;
+        return !is_string($time) || trim($time) === '';
+    }
+
+    /**
+     * @param  array<string, mixed>  $event
+     */
+    private function isMissingEventDate(array $event): bool
+    {
+        $date = $event['data_inicio'] ?? $event['data'] ?? $event['data_evento'] ?? $event['date'] ?? null;
+        return !is_string($date) || trim($date) === '';
+    }
+
+    /**
+     * @param  array<string, mixed>  $event
+     */
+    private function isMissingEventLocation(array $event): bool
+    {
+        $location = $event['local'] ?? $event['localizacao'] ?? $event['location'] ?? $event['endereco'] ?? null;
+        if (is_string($location) && trim($location) !== '') return false;
+
+        $city = isset($event['cidade']) && is_string($event['cidade']) ? trim($event['cidade']) : '';
+        $uf = isset($event['uf']) && is_string($event['uf']) ? trim($event['uf']) : '';
+        return $city === '' && $uf === '';
+    }
+
+    /**
+     * @param  array<string, mixed>  $listResponse
+     * @param  array<string, mixed>  $detailEvent
+     * @return array<string, mixed>|null
+     */
+    private function findEventInListResponse(array $listResponse, string $eventId, array $detailEvent): ?array
+    {
+        $list = $listResponse['data'] ?? $listResponse;
+        if (!is_array($list)) return null;
+        if (isset($list['eventos']) && is_array($list['eventos'])) $list = $list['eventos'];
+        if (isset($list['items']) && is_array($list['items'])) $list = $list['items'];
+        if (!array_is_list($list)) return null;
+
+        $targetIds = array_filter([
+            (string) $eventId,
+            isset($detailEvent['id']) ? (string) $detailEvent['id'] : null,
+            isset($detailEvent['evento_id']) ? (string) $detailEvent['evento_id'] : null,
+            isset($detailEvent['codigo']) ? (string) $detailEvent['codigo'] : null,
+        ]);
+
+        foreach ($list as $row) {
+            if (!is_array($row)) continue;
+            $rowIds = array_filter([
+                isset($row['id']) ? (string) $row['id'] : null,
+                isset($row['evento_id']) ? (string) $row['evento_id'] : null,
+                isset($row['codigo']) ? (string) $row['codigo'] : null,
+            ]);
+            if (array_intersect($targetIds, $rowIds) !== []) {
+                return $row;
+            }
+        }
+
+        return null;
     }
 
     /**
