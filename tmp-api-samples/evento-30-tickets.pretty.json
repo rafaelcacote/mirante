@@ -1,0 +1,84 @@
+{
+  "success": true,
+  "message": "Estrutura carregada",
+  "data": [
+    {
+      "id": 378,
+      "nome": "15:00",
+      "mensagem": "Setor esgotado",
+      "ingressos": []
+    },
+    {
+      "id": 379,
+      "nome": "15:30",
+      "mensagem": "Setor esgotado",
+      "ingressos": []
+    },
+    {
+      "id": 380,
+      "nome": "16:00",
+      "mensagem": "Setor esgotado",
+      "ingressos": []
+    },
+    {
+      "id": 381,
+      "nome": "16:30",
+      "mensagem": "Setor esgotado",
+      "ingressos": []
+    },
+    {
+      "id": 382,
+      "nome": "17:00",
+      "mensagem": "Setor esgotado",
+      "ingressos": []
+    },
+    {
+      "id": 383,
+      "nome": "17:30",
+      "ingressos": []
+    },
+    {
+      "id": 384,
+      "nome": "18:00",
+      "mensagem": "Setor esgotado",
+      "ingressos": []
+    },
+    {
+      "id": 385,
+      "nome": "18:30",
+      "mensagem": "Setor esgotado",
+      "ingressos": []
+    },
+    {
+      "id": 386,
+      "nome": "19:00",
+      "mensagem": "Setor esgotado",
+      "ingressos": []
+    },
+    {
+      "id": 387,
+      "nome": "19:30",
+      "mensagem": "Setor esgotado",
+      "ingressos": []
+    },
+    {
+      "id": 388,
+      "nome": "20:00",
+      "mensagem": "Setor esgotado",
+      "ingressos": []
+    },
+    {
+      "id": 389,
+      "nome": "20:30",
+      "mensagem": "Setor esgotado",
+      "ingressos": []
+    },
+    {
+      "id": 390,
+      "nome": "Fetec",
+      "ingressos": []
+    }
+  ],
+  "meta": [],
+  "error": null
+}

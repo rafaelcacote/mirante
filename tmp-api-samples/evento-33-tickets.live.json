@@ -1,0 +1,317 @@
+{
+  "success": true,
+  "message": "Estrutura carregada",
+  "data": [
+    {
+      "id": 417,
+      "nome": "15:00",
+      "mensagem": "Ingressos esgotados!",
+      "ingressos": [
+        {
+          "id": 429,
+          "servico_id": null,
+          "nome": "Entrada 15:00h",
+          "mostrar_esgotado": 0,
+          "lotes": [
+            {
+              "id": 731,
+              "nome": "Gratuita",
+              "nome_completo": "15:00 - Entrada 15:00h - Gratuita",
+              "valor": 0,
+              "valor_unitario": 0,
+              "taxas": [],
+              "valor_taxas": 0,
+              "valor_total": 0,
+              "quantidade": 35,
+              "ativo": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 418,
+      "nome": "15:30",
+      "mensagem": "Ingressos esgotados!",
+      "ingressos": [
+        {
+          "id": 428,
+          "servico_id": null,
+          "nome": "Entrada 15:30h",
+          "mostrar_esgotado": 0,
+          "lotes": [
+            {
+              "id": 732,
+              "nome": "Gratuita",
+              "nome_completo": "15:30 - Entrada 15:30h - Gratuita",
+              "valor": 0,
+              "valor_unitario": 0,
+              "taxas": [],
+              "valor_taxas": 0,
+              "valor_total": 0,
+              "quantidade": 35,
+              "ativo": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 419,
+      "nome": "16:00",
+      "mensagem": "Ingressos esgotados!",
+      "ingressos": [
+        {
+          "id": 427,
+          "servico_id": null,
+          "nome": "Entrada 16:00h",
+          "mostrar_esgotado": 0,
+          "lotes": [
+            {
+              "id": 733,
+              "nome": "Gratuita",
+              "nome_completo": "16:00 - Entrada 16:00h - Gratuita",
+              "valor": 0,
+              "valor_unitario": 0,
+              "taxas": [],
+              "valor_taxas": 0,
+              "valor_total": 0,
+              "quantidade": 35,
+              "ativo": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 420,
+      "nome": "16:30",
+      "mensagem": "Ingressos esgotados!",
+      "ingressos": [
+        {
+          "id": 426,
+          "servico_id": null,
+          "nome": "Entrada 16:30h",
+          "mostrar_esgotado": 0,
+          "lotes": [
+            {
+              "id": 734,
+              "nome": "Gratuita",
+              "nome_completo": "16:30 - Entrada 16:30h - Gratuita",
+              "valor": 0,
+              "valor_unitario": 0,
+              "taxas": [],
+              "valor_taxas": 0,
+              "valor_total": 0,
+              "quantidade": 35,
+              "ativo": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 421,
+      "nome": "17:00",
+      "mensagem": "Ingressos esgotados!",
+      "ingressos": [
+        {
+          "id": 425,
+          "servico_id": null,
+          "nome": "Entrada 17:00h",
+          "mostrar_esgotado": 0,
+          "lotes": [
+            {
+              "id": 735,
+              "nome": "Gratuita",
+              "nome_completo": "17:00 - Entrada 17:00h - Gratuita",
+              "valor": 0,
+              "valor_unitario": 0,
+              "taxas": [],
+              "valor_taxas": 0,
+              "valor_total": 0,
+              "quantidade": 35,
+              "ativo": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 422,
+      "nome": "17:30",
+      "mensagem": "Ingressos esgotados!",
+      "ingressos": []
+    },
+    {
+      "id": 423,
+      "nome": "18:00",
+      "mensagem": "Ingressos esgotados!",
+      "ingressos": [
+        {
+          "id": 423,
+          "servico_id": null,
+          "nome": "Entrada 18:00h",
+          "mostrar_esgotado": 0,
+          "lotes": [
+            {
+              "id": 737,
+              "nome": "Gratuita",
+              "nome_completo": "18:00 - Entrada 18:00h - Gratuita",
+              "valor": 0,
+              "valor_unitario": 0,
+              "taxas": [],
+              "valor_taxas": 0,
+              "valor_total": 0,
+              "quantidade": 35,
+              "ativo": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 424,
+      "nome": "18:30",
+      "mensagem": "Ingressos esgotados!",
+      "ingressos": [
+        {
+          "id": 422,
+          "servico_id": null,
+          "nome": "Entrada 18:30h",
+          "mostrar_esgotado": 0,
+          "lotes": [
+            {
+              "id": 738,
+              "nome": "Gratuita",
+              "nome_completo": "18:30 - Entrada 18:30h - Gratuita",
+              "valor": 0,
+              "valor_unitario": 0,
+              "taxas": [],
+              "valor_taxas": 0,
+              "valor_total": 0,
+              "quantidade": 35,
+              "ativo": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 425,
+      "nome": "19:00",
+      "mensagem": "Ingressos esgotados!",
+      "ingressos": [
+        {
+          "id": 421,
+          "servico_id": null,
+          "nome": "Entrada 19:00h",
+          "mostrar_esgotado": 0,
+          "lotes": [
+            {
+              "id": 739,
+              "nome": "Gratuita",
+              "nome_completo": "19:00 - Entrada 19:00h - Gratuita",
+              "valor": 0,
+              "valor_unitario": 0,
+              "taxas": [],
+              "valor_taxas": 0,
+              "valor_total": 0,
+              "quantidade": 35,
+              "ativo": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 426,
+      "nome": "19:30",
+      "mensagem": "Ingressos esgotados!",
+      "ingressos": [
+        {
+          "id": 420,
+          "servico_id": null,
+          "nome": "Entrada 19:30h",
+          "mostrar_esgotado": 0,
+          "lotes": [
+            {
+              "id": 740,
+              "nome": "Gratuita",
+              "nome_completo": "19:30 - Entrada 19:30h - Gratuita",
+              "valor": 0,
+              "valor_unitario": 0,
+              "taxas": [],
+              "valor_taxas": 0,
+              "valor_total": 0,
+              "quantidade": 35,
+              "ativo": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 427,
+      "nome": "20:00",
+      "mensagem": "Ingressos esgotados!",
+      "ingressos": [
+        {
+          "id": 419,
+          "servico_id": null,
+          "nome": "Entrada 20:00h",
+          "mostrar_esgotado": 0,
+          "lotes": [
+            {
+              "id": 741,
+              "nome": "Gratuita",
+              "nome_completo": "20:00 - Entrada 20:00h - Gratuita",
+              "valor": 0,
+              "valor_unitario": 0,
+              "taxas": [],
+              "valor_taxas": 0,
+              "valor_total": 0,
+              "quantidade": 35,
+              "ativo": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 428,
+      "nome": "20:30",
+      "mensagem": "Ingressos esgotados!",
+      "ingressos": [
+        {
+          "id": 418,
+          "servico_id": null,
+          "nome": "Entrada 20:30h",
+          "mostrar_esgotado": 0,
+          "lotes": [
+            {
+              "id": 742,
+              "nome": "Gratuita",
+              "nome_completo": "20:30 - Entrada 20:30h - Gratuita",
+              "valor": 0,
+              "valor_unitario": 0,
+              "taxas": [],
+              "valor_taxas": 0,
+              "valor_total": 0,
+              "quantidade": 35,
+              "ativo": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": 429,
+      "nome": "Fetec",
+      "mensagem": "Ingressos esgotados!",
+      "ingressos": []
+    }
+  ],
+  "meta": [],
+  "error": null
+}

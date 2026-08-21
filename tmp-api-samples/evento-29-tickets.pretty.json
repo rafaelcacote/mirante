@@ -1,0 +1,81 @@
+{
+  "success": true,
+  "message": "Estrutura carregada",
+  "data": [
+    {
+      "id": 365,
+      "nome": "15:00",
+      "mensagem": "Setor esgotado",
+      "ingressos": []
+    },
+    {
+      "id": 366,
+      "nome": "15:30",
+      "mensagem": "Setor esgotado",
+      "ingressos": []
+    },
+    {
+      "id": 367,
+      "nome": "16:00",
+      "mensagem": "Setor esgotado",
+      "ingressos": []
+    },
+    {
+      "id": 368,
+      "nome": "16:30",
+      "mensagem": "Setor esgotado",
+      "ingressos": []
+    },
+    {
+      "id": 369,
+      "nome": "17:00",
+      "mensagem": "Setor esgotado",
+      "ingressos": []
+    },
+    {
+      "id": 370,
+      "nome": "17:30",
+      "ingressos": []
+    },
+    {
+      "id": 371,
+      "nome": "18:00",
+      "ingressos": []
+    },
+    {
+      "id": 372,
+      "nome": "18:30",
+      "ingressos": []
+    },
+    {
+      "id": 373,
+      "nome": "19:00",
+      "ingressos": []
+    },
+    {
+      "id": 374,
+      "nome": "19:30",
+      "mensagem": "Setor esgotado",
+      "ingressos": []
+    },
+    {
+      "id": 375,
+      "nome": "20:00",
+      "mensagem": "Setor esgotado",
+      "ingressos": []
+    },
+    {
+      "id": 376,
+      "nome": "20:30",
+      "mensagem": "Setor esgotado",
+      "ingressos": []
+    },
+    {
+      "id": 377,
+      "nome": "Fetec",
+      "ingressos": []
+    }
+  ],
+  "meta": [],
+  "error": null
+}

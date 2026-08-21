@@ -1,0 +1,83 @@
+{
+  "success": true,
+  "message": "Eventos carregados",
+  "data": [
+    {
+      "id": 33,
+      "nome": "Visitação Mirante - INGRESSO GRATUITO",
+      "data_inicio": "2026-07-22",
+      "dia_semana": "Quarta-feira",
+      "mes_extenso": "Julho",
+      "data_fim": "2026-07-22",
+      "hora_inicio": "15:00:00",
+      "hora_fim": "20:30:00",
+      "local": "Mirante Edileusa Lóz",
+      "ativo": 1,
+      "logo": "https://live.staticflickr.com/65535/51910805928_f91175bc92_z.jpg",
+      "limite_cpf": 4,
+      "genero": "Atração Turística",
+      "mostrar_horario": "S",
+      "estatisticas": {
+        "capacidade_total": 720,
+        "vendidos_total": 136,
+        "ocupacao_percentual": 18.89,
+        "valor_min": 0,
+        "valor_max": 0
+      }
+    },
+    {
+      "id": 34,
+      "nome": "Visitação Mirante - INGRESSO GRATUITO",
+      "data_inicio": "2026-07-23",
+      "dia_semana": "Quinta-feira",
+      "mes_extenso": "Julho",
+      "data_fim": "2026-07-23",
+      "hora_inicio": "15:00:00",
+      "hora_fim": "20:30:00",
+      "local": "Mirante Edileusa Lóz",
+      "ativo": 1,
+      "logo": "https://live.staticflickr.com/65535/51910805928_f91175bc92_z.jpg",
+      "limite_cpf": 4,
+      "genero": "Atração Turística",
+      "mostrar_horario": "S",
+      "estatisticas": {
+        "capacidade_total": 720,
+        "vendidos_total": 141,
+        "ocupacao_percentual": 19.58,
+        "valor_min": 0,
+        "valor_max": 0
+      }
+    },
+    {
+      "id": 35,
+      "nome": "Visitação Mirante - INGRESSO GRATUITO",
+      "data_inicio": "2026-07-24",
+      "dia_semana": "Sexta-feira",
+      "mes_extenso": "Julho",
+      "data_fim": "2026-07-24",
+      "hora_inicio": "15:00:00",
+      "hora_fim": "20:30:00",
+      "local": "Mirante Edileusa Lóz",
+      "ativo": 1,
+      "logo": "https://live.staticflickr.com/65535/51910805928_f91175bc92_z.jpg",
+      "limite_cpf": 4,
+      "genero": "Atração Turística",
+      "mostrar_horario": "S",
+      "estatisticas": {
+        "capacidade_total": 745,
+        "vendidos_total": 154,
+        "ocupacao_percentual": 20.67,
+        "valor_min": 0,
+        "valor_max": 0
+      }
+    }
+  ],
+  "meta": {
+    "pdv_id": 1,
+    "pos_id": null,
+    "bs_tipo": "site",
+    "somente_ativos": true,
+    "limite": 50
+  },
+  "error": null
+}

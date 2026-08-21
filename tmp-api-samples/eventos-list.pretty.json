@@ -1,0 +1,60 @@
+{
+  "success": true,
+  "message": "Eventos carregados",
+  "data": [
+    {
+      "id": 29,
+      "nome": "Visitação Mirante - INGRESSO GRATUITO",
+      "data_inicio": "2026-07-16",
+      "dia_semana": "Quinta-feira",
+      "mes_extenso": "Julho",
+      "data_fim": "2026-07-16",
+      "hora_inicio": "15:00:00",
+      "hora_fim": "20:30:00",
+      "local": "Mirante Edileusa Lóz",
+      "ativo": 1,
+      "logo": "https://live.staticflickr.com/65535/51910805928_f91175bc92_z.jpg",
+      "limite_cpf": 4,
+      "genero": "Atração Turística",
+      "mostrar_horario": "S",
+      "estatisticas": {
+        "capacidade_total": 720,
+        "vendidos_total": 376,
+        "ocupacao_percentual": 52.22,
+        "valor_min": 0,
+        "valor_max": 0
+      }
+    },
+    {
+      "id": 30,
+      "nome": "Visitação Mirante - INGRESSO GRATUITO",
+      "data_inicio": "2026-07-17",
+      "dia_semana": "Sexta-feira",
+      "mes_extenso": "Julho",
+      "data_fim": "2026-07-17",
+      "hora_inicio": "15:00:00",
+      "hora_fim": "20:30:00",
+      "local": "Mirante Edileusa Lóz",
+      "ativo": 1,
+      "logo": "https://live.staticflickr.com/65535/51910805928_f91175bc92_z.jpg",
+      "limite_cpf": 4,
+      "genero": "Atração Turística",
+      "mostrar_horario": "S",
+      "estatisticas": {
+        "capacidade_total": 720,
+        "vendidos_total": 385,
+        "ocupacao_percentual": 53.47,
+        "valor_min": 0,
+        "valor_max": 0
+      }
+    }
+  ],
+  "meta": {
+    "pdv_id": 1,
+    "pos_id": null,
+    "bs_tipo": "site",
+    "somente_ativos": true,
+    "limite": 50
+  },
+  "error": null
+}

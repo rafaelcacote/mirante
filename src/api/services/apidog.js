@@ -804,13 +804,59 @@ function mapSession(raw) {
   }
 }
 
+function isApiFlagOn(value) {
+  return value === true || value === 1 || value === '1'
+}
+
 function mapAvailableTicket(raw) {
   const lotes = Array.isArray(raw.lotes) ? raw.lotes : []
+  const apiMessage = String(raw?.mensagem || '').trim()
+  // Setor sem ingressos, só com mensagem (ex.: "Ingressos esgotados!")
+  const isSectorMessageOnly =
+    Array.isArray(raw.ingressos) &&
+    raw.ingressos.length === 0 &&
+    Boolean(apiMessage) &&
+    lotes.length === 0
+
+  if (isSectorMessageOnly) {
+    const setorNome = String(raw.nome || raw.setor_nome || raw.setor || '').trim()
+    return {
+      id: raw.ticket_compound_id || raw.setor_id || raw.id || raw.horario_id || raw.codigo,
+      // Backend: se mensagem estiver preenchida, usa no lugar do nome do ingresso
+      name: apiMessage,
+      setorNome,
+      loteNome: '',
+      description: '',
+      time: formatTime(raw.hora || raw.horario || raw.nome),
+      available: 0,
+      capacity: 0,
+      isAvailable: false,
+      price: 0,
+      lote_id: null,
+      showSoldOut: true,
+      soldOutMessage: apiMessage,
+      raw,
+    }
+  }
+
+  // Prefere lote ativo COM estoque; só depois ativo sem estoque / com estoque / primeiro.
   const selectedLote =
+    lotes.find((lote) => Number(lote?.ativo ?? 1) === 1 && Number(lote?.quantidade ?? 0) > 0) ||
     lotes.find((lote) => Number(lote?.ativo ?? 1) === 1) ||
     lotes.find((lote) => Number(lote?.quantidade ?? 0) > 0) ||
     lotes[0] ||
     null
+
+  const loteQty = selectedLote?.quantidade
+  const hasExplicitStock =
+    raw.disponivel != null ||
+    raw.vagas_disponiveis != null ||
+    raw.available != null ||
+    raw.quantidade_disponivel != null ||
+    raw.qtd_disponivel != null ||
+    raw.estoque != null ||
+    loteQty != null ||
+    raw.quantidade != null
 
   const available = Number(
     raw.disponivel ??
@@ -819,7 +865,7 @@ function mapAvailableTicket(raw) {
       raw.quantidade_disponivel ??
       raw.qtd_disponivel ??
       raw.estoque ??
-      selectedLote?.quantidade ??
+      loteQty ??
       raw.quantidade ??
       0
   )
@@ -829,15 +875,27 @@ function mapAvailableTicket(raw) {
       raw.capacity ??
       raw.quantidade_total ??
       raw.qtd_total ??
-      selectedLote?.quantidade ??
+      loteQty ??
       available
   )
   const timeValue = raw.hora || raw.horario || raw.hora_inicio || raw.starts_at || raw.data_hora
   const lotePrice = selectedLote?.valor
   const loteIsActive = selectedLote ? Number(selectedLote?.ativo ?? 1) === 1 : true
+  // Se existe lote, a disponibilidade segue o lote — não o ativo do ingresso pai.
+  const ingressoIsActive = selectedLote
+    ? loteIsActive
+    : Number(raw?.ativo ?? 1) === 1
   const loteId = raw.lote_id ?? raw.lote?.id ?? selectedLote?.id ?? null
-  const soldOutMessage = String(raw?.mensagem || selectedLote?.mensagem || '').trim()
-  const showSoldOut = Number(raw?.mostrar_esgotado ?? 0) === 1 && Boolean(soldOutMessage)
+  const displayMessage = String(apiMessage || selectedLote?.mensagem || '').trim()
+
+  // `mostrar_esgotado` é preferência de exibição da API, NÃO significa "já esgotado".
+  const explicitEsgotado = isApiFlagOn(raw?.esgotado) || isApiFlagOn(selectedLote?.esgotado)
+  const outOfStock = hasExplicitStock && !(Number.isFinite(available) && available > 0)
+  const inactive = !ingressoIsActive
+  const isSoldOut = explicitEsgotado || outOfStock || inactive
+  const showSoldOut = isSoldOut
+  const soldOutMessage = displayMessage || 'Esgotado'
+
   return {
     id:
       raw.ticket_compound_id ||
@@ -847,14 +905,14 @@ function mapAvailableTicket(raw) {
       raw.horario_id ||
       selectedLote?.id ||
       raw.codigo,
-    name: raw.nome || raw.titulo || raw.tipo || raw.ticket_name || 'Ingresso',
+    name: raw.nome || raw.titulo || raw.tipo || raw.ticket_name || raw.setor_nome || 'Ingresso',
     setorNome: String(raw?.setor_nome || raw?.setor || raw?.nome_setor || '').trim(),
     loteNome: String(raw?.lote_nome || selectedLote?.nome || '').trim(),
     description: raw.descricao || raw.description || '',
     time: formatTime(timeValue),
-    available,
+    available: showSoldOut ? 0 : available,
     capacity,
-    isAvailable: available > 0 && loteIsActive && !raw.esgotado && !raw.inativo,
+    isAvailable: !showSoldOut && available > 0 && loteIsActive,
     price: Number(raw.preco ?? raw.valor ?? raw.price ?? lotePrice ?? 0),
     lote_id: loteId,
     showSoldOut,
@@ -871,7 +929,18 @@ function flattenEventTicketsStructure(rows) {
     if (!setor || typeof setor !== 'object') continue
     const ingressos = Array.isArray(setor.ingressos) ? setor.ingressos : []
     if (ingressos.length === 0) {
-      flattened.push(setor)
+      // Só lista setor sem ingressos quando a API manda mensagem (ex.: esgotado)
+      const mensagem = String(setor.mensagem || '').trim()
+      if (mensagem) {
+        flattened.push({
+          ...setor,
+          setor_id: setor.setor_id ?? setor.horario_id ?? setor.id ?? null,
+          setor_nome: String(setor.nome || setor.titulo || setor.setor || '').trim(),
+          mensagem,
+          esgotado: 1,
+          ticket_compound_id: `setor-${setor.id ?? setor.setor_id ?? setor.nome}`,
+        })
+      }
       continue
     }
 
@@ -887,7 +956,9 @@ function flattenEventTicketsStructure(rows) {
           setor_id: setorId,
           setor_nome: setorNome,
           hora: setor.nome || setor.horario || setor.hora || ingresso.hora,
-          mostrar_esgotado: ingresso.mostrar_esgotado ?? 0,
+          esgotado: ingresso.esgotado ?? setor.esgotado ?? 0,
+          mostrar_esgotado: ingresso.mostrar_esgotado ?? setor.mostrar_esgotado ?? 0,
+          mensagem: ingresso.mensagem || setor.mensagem || '',
           ticket_compound_id: [setorId, ingresso.id].filter((v) => v != null).join('-') || ingresso.id,
         })
         continue
@@ -895,23 +966,27 @@ function flattenEventTicketsStructure(rows) {
 
       for (const lote of lotes) {
         if (!lote || typeof lote !== 'object') continue
-        flattened.push({
+        const row = {
           ...ingresso,
           lote,
           lotes: [lote],
           lote_id: lote.id ?? null,
           lote_nome: lote.nome || '',
           valor: lote.valor ?? ingresso.valor,
-          quantidade: lote.quantidade ?? ingresso.quantidade ?? 0,
-          ativo: lote.ativo ?? ingresso.ativo ?? 1,
-          mensagem: lote.mensagem || ingresso.mensagem || '',
+          // Não forçar 0: quantidade ausente ≠ esgotado
+          ativo: lote.ativo != null ? lote.ativo : (ingresso.ativo ?? 1),
+          mensagem: lote.mensagem || ingresso.mensagem || setor.mensagem || '',
           setor_id: setorId,
           setor_nome: setorNome,
           hora: setor.nome || setor.horario || setor.hora || ingresso.hora,
-          mostrar_esgotado: ingresso.mostrar_esgotado ?? 0,
+          esgotado: lote.esgotado ?? ingresso.esgotado ?? setor.esgotado ?? 0,
+          mostrar_esgotado: ingresso.mostrar_esgotado ?? setor.mostrar_esgotado ?? 0,
           ticket_compound_id:
             [setorId, ingresso.id, lote.id].filter((v) => v != null).join('-') || `${ingresso.id}-${lote.id}`,
-        })
+        }
+        if (lote.quantidade != null) row.quantidade = lote.quantidade
+        else if (ingresso.quantidade != null) row.quantidade = ingresso.quantidade
+        flattened.push(row)
       }
     }
   }

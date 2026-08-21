@@ -26,17 +26,20 @@ const allAvailableAreZero = computed(() => {
 })
 
 const ticketsForSelect = computed(() => {
+  // Mostra disponíveis e também os esgotados (para o usuário ver o horário/ingresso).
   const visible = tickets.value.filter((t) => Number(t?.available || 0) > 0 || t?.showSoldOut)
-  // Se a API não informa disponibilidade (available vem tudo como 0),
+  // Se a API não informa disponibilidade (available vem tudo como 0 e sem flag de esgotado),
   // ainda assim exibimos as opções para não travar a UI.
-  if (allAvailableAreZero.value) return tickets.value
+  if (allAvailableAreZero.value && !tickets.value.some((t) => t?.showSoldOut)) {
+    return tickets.value
+  }
   return visible
 })
 
 const isTicketSelectable = (ticket) => {
   if (!ticket?.id) return false
   if (ticket?.showSoldOut) return false
-  if (allAvailableAreZero.value) return true
+  if (allAvailableAreZero.value && !tickets.value.some((t) => t?.showSoldOut)) return true
   return Number(ticket.available || 0) > 0
 }
 
@@ -135,6 +138,29 @@ const goToCheckout = () => {
 }
 
 const quantityFor = (ticket) => Number(ticketQuantities.value[String(ticket.id)] || 0)
+
+const ticketLineLabel = (ticket) => {
+  const name = String(ticket?.name || '').trim()
+  const loteNome = String(ticket?.loteNome || '').trim()
+  const setorNome = String(ticket?.setorNome || ticket?.time || '').trim()
+  const message = String(ticket?.soldOutMessage || ticket?.raw?.mensagem || '').trim()
+
+  // Setor sem ingresso: "15:00 - Ingressos esgotados!" (mensagem no lugar do nome)
+  const isSectorMessageOnly =
+    Array.isArray(ticket?.raw?.ingressos) &&
+    ticket.raw.ingressos.length === 0 &&
+    Boolean(message)
+
+  if (isSectorMessageOnly) {
+    return [setorNome, message].filter(Boolean).join(' - ')
+  }
+
+  const parts = []
+  if (name) parts.push(name)
+  else if (setorNome) parts.push(setorNome)
+  if (loteNome) parts.push(loteNome)
+  return parts.join(' - ')
+}
 
 const maxQuantityForTicket = (ticket) => {
   const available = Number(ticket?.available || 0)
@@ -303,24 +329,19 @@ const eventGoogleMapsLink = computed(() => {
                           : 'border-white/20 bg-white/10',
                       ]"
                     >
-                      <div class="flex items-start justify-between gap-2">
-                        <p class="font-semibold">{{ ticket.setorNome || ticket.time || event.time }}</p>
+                      <div
+                        class="flex items-start justify-between gap-2"
+                        :class="ticket.showSoldOut ? '' : 'mb-3'"
+                      >
+                        <p class="font-semibold min-w-0">{{ ticketLineLabel(ticket) }}</p>
                         <span
                           v-if="ticket.showSoldOut"
-                          class="inline-flex items-center rounded-full bg-red-100 text-red-700 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide"
+                          class="inline-flex items-center rounded-full bg-red-100 text-red-700 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide shrink-0"
                         >
                           Esgotado
                         </span>
                       </div>
-                      <p class="text-xs text-white/80 mb-3">
-                        {{ ticket.setorNome || ticket.time || event.time }} - {{ ticket.name }} - {{ ticket.loteNome || 'Único' }} -
-                        <span v-if="ticket.showSoldOut" class="font-semibold text-red-100">{{ ticket.soldOutMessage }}</span>
-                        <span v-else>{{ ticket.available }} disp.</span>
-                        -
-                        <span v-if="Number(ticket.price || 0) === 0">Gratuito</span>
-                        <span v-else>R$ {{ Number(ticket.price || 0).toFixed(2) }}</span>
-                      </p>
-                      <div class="flex items-center gap-3">
+                      <div v-if="!ticket.showSoldOut" class="flex items-center gap-3">
                         <button
                           class="w-10 h-10 rounded-lg bg-white/20 hover:bg-white/30 transition-colors flex items-center justify-center text-lg disabled:opacity-40 disabled:cursor-not-allowed"
                           :disabled="!isTicketSelectable(ticket)"

@@ -1,0 +1,7 @@
+{
+  "message": "Evento não encontrado",
+  "debug": {
+    "file": "/home/rafa/projetos/mirante-vue/backend/app/Services/BuySystemClient.php",
+    "line": 379
+  }
+}
