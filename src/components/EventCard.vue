@@ -1,9 +1,10 @@
 <script setup>
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ArrowRight, Calendar, MapPin } from 'lucide-vue-next'
 
 import Button from '@/components/ui/Button.vue'
+import ConfirmDialog from '@/components/ConfirmDialog.vue'
 
 const props = defineProps({
   id: { type: Number, required: true },
@@ -18,9 +19,12 @@ const props = defineProps({
   valorMax: { type: Number, default: null },
   image: { type: String, required: true },
   badge: { type: String, default: '' },
+  mantemOnline: { type: Boolean, default: false },
+  mantemOnlineMsg: { type: String, default: '' },
 })
 
 const router = useRouter()
+const onlineMsgDialogVisible = ref(false)
 
 const occupancyPercentage = computed(() => {
   const capacity = Number(props.capacity)
@@ -30,7 +34,16 @@ const occupancyPercentage = computed(() => {
   return Math.max(0, Math.min(100, percentage))
 })
 
+const onlineDialogMessage = computed(() => {
+  const msg = String(props.mantemOnlineMsg || '').trim()
+  return msg || 'Este evento está disponível apenas online no momento.'
+})
+
 const handleBuy = () => {
+  if (props.mantemOnline) {
+    onlineMsgDialogVisible.value = true
+    return
+  }
   router.push(`/evento/${props.id}`)
 }
 
@@ -112,5 +125,12 @@ const isFreeEvent = computed(() => displayPriceMin.value === 0 && displayPriceMa
       </div>
     </div>
   </div>
-</template>
 
+  <ConfirmDialog
+    v-model:visible="onlineMsgDialogVisible"
+    title="Aviso"
+    :message="onlineDialogMessage"
+    confirm-label="Entendi"
+    alert-only
+  />
+</template>
