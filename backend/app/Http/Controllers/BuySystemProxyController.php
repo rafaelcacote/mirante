@@ -12,6 +12,11 @@ use RuntimeException;
 
 class BuySystemProxyController extends Controller
 {
+    private const ONLINE_BLOCK_FALLBACK_MSG = 'Ingressos indisponível no momento!';
+
+    /** @var array<string, string|null> */
+    private array $onlineBlockCache = [];
+
     public function __construct(private readonly BuySystemClient $client) {}
 
     // =========================================================================
@@ -123,6 +128,11 @@ class BuySystemProxyController extends Controller
 
     public function eventTickets(Request $request, string $eventId): JsonResponse
     {
+        $bloqueio = $this->resolveOnlineBlockMessage($request, $eventId);
+        if ($bloqueio !== null) {
+            return response()->json($this->onlineBlockedTicketsPayload($bloqueio));
+        }
+
         $query = array_filter([
             'evento_id' => $eventId,
             'pdv_id'    => $request->query('pdv_id', config('buysystem.pdv_id')),
@@ -388,6 +398,11 @@ class BuySystemProxyController extends Controller
         // Garante sufixo -sit para checkout de site/app
         if (! str_ends_with($idempotencyKey, '-sit')) {
             $idempotencyKey .= '-sit';
+        }
+
+        $bloqueio = $this->resolveOnlineBlockMessage($request, (string) $request->input('evento_id'));
+        if ($bloqueio !== null) {
+            return response()->json(['message' => $bloqueio], 422);
         }
 
         $traceId = (string) Str::uuid();
@@ -826,6 +841,78 @@ class BuySystemProxyController extends Controller
         }
 
         return null;
+    }
+
+    private function resolveOnlineBlockMessage(Request $request, string $eventId): ?string
+    {
+        $eventId = trim($eventId);
+        if ($eventId === '' || $eventId === '0') {
+            return null;
+        }
+
+        if (array_key_exists($eventId, $this->onlineBlockCache)) {
+            return $this->onlineBlockCache[$eventId];
+        }
+
+        $query = array_filter([
+            'evento_id' => $eventId,
+            'pdv_id'    => $request->query('pdv_id', config('buysystem.pdv_id')),
+        ]);
+
+        try {
+            $response = $this->client->get('/eventos/detalhar?'.http_build_query($query));
+        } catch (\Throwable) {
+            return $this->onlineBlockCache[$eventId] = null;
+        }
+
+        $evento = is_array($response) ? $this->extractEventDetailPayload($response) : null;
+        if (!is_array($evento) || !array_key_exists('mantem_online', $evento)) {
+            return $this->onlineBlockCache[$eventId] = null;
+        }
+
+        if ($this->isOnlineSaleEnabled($evento['mantem_online'])) {
+            return $this->onlineBlockCache[$eventId] = null;
+        }
+
+        $mensagem = trim((string) ($evento['mantem_online_msg'] ?? ''));
+
+        return $this->onlineBlockCache[$eventId] = ($mensagem !== '' ? $mensagem : self::ONLINE_BLOCK_FALLBACK_MSG);
+    }
+
+    private function isOnlineSaleEnabled(mixed $flag): bool
+    {
+        if (is_bool($flag)) {
+            return $flag;
+        }
+
+        if (is_numeric($flag)) {
+            return (int) $flag === 1;
+        }
+
+        return in_array(strtolower(trim((string) $flag)), ['1', 'true', 'sim'], true);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function onlineBlockedTicketsPayload(string $message): array
+    {
+        return [
+            'success' => true,
+            'message' => $message,
+            'data' => [[
+                'id' => 0,
+                'nome' => '',
+                'mensagem' => $message,
+                'esgotado' => 1,
+                'ingressos' => [],
+            ]],
+            'meta' => [
+                'mantem_online' => false,
+                'mantem_online_msg' => $message,
+            ],
+            'error' => null,
+        ];
     }
 
     private function resolvePdvId(Request $request): string
