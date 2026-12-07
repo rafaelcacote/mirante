@@ -31,8 +31,8 @@ class BuySystemProxyController extends Controller
 
         $suffix = $query !== [] ? '?'.http_build_query($query) : '';
         $candidates = [
-            '/eventos/listar'.$suffix,
             '/eventos'.$suffix,
+            '/eventos/listar'.$suffix,
         ];
 
         return $this->handle(fn () => $this->client->firstSuccessfulGet($candidates));
@@ -64,8 +64,8 @@ class BuySystemProxyController extends Controller
             ]);
             $listSuffix = $listQuery !== [] ? '?'.http_build_query($listQuery) : '';
             $listCandidates = [
-                '/eventos/listar'.$listSuffix,
                 '/eventos'.$listSuffix,
+                '/eventos/listar'.$listSuffix,
             ];
             $listResponse = $this->client->firstSuccessfulGet($listCandidates);
             $fromList = $this->findEventInListResponse($listResponse, $eventId, $event);
