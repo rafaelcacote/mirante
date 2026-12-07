@@ -120,8 +120,9 @@ const handleKeydown = (e) => {
                 @keydown="handleKeydown"
               />
               <Button
+                variant="primary"
                 :disabled="!codigo.trim() || isLoading"
-                class="bg-[#0F3460] text-white hover:bg-[#0D2A47] px-5 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
+                class="px-5 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
                 @click="handleCheckin"
               >
                 <Search v-if="!isLoading" class="w-5 h-5" />

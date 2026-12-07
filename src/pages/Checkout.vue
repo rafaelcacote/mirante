@@ -124,7 +124,7 @@ const handleSubmit = () => {
                     <p class="text-sm text-blue-800">✓ Seus dados estão protegidos com criptografia SSL de 256 bits</p>
                   </div>
 
-                  <Button type="submit" class="w-full bg-[#0F3460] text-white hover:bg-[#0D2A47] font-semibold py-3">
+                  <Button type="submit" variant="primary" class="w-full font-semibold py-3">
                     Continuar para Pagamento
                   </Button>
                 </div>

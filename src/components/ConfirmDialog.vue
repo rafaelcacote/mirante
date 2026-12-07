@@ -113,10 +113,8 @@ function onCancel() {
       </Button>
       <Button
         type="button"
-        :class="[
-          'bg-[#0F3460] text-white hover:bg-[#0D2A47]',
-          alertOnly ? 'min-w-[8rem] w-full sm:w-auto' : 'min-w-[6.5rem]',
-        ]"
+        variant="primary"
+        :class="[alertOnly ? 'min-w-[8rem] w-full sm:w-auto' : 'min-w-[6.5rem]']"
         @click="alertOnly ? onCancel() : onConfirm()"
       >
         {{ confirmLabel }}

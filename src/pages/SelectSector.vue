@@ -168,7 +168,7 @@ onMounted(loadData)
 
           <div v-else-if="error" class="text-center mb-6">
             <p class="text-red-600 mb-3">Erro ao carregar horarios: {{ error }}</p>
-            <Button class="bg-[#0F3460] text-white hover:bg-[#0D2A47]" @click="loadData">Tentar novamente</Button>
+            <Button variant="primary" @click="loadData">Tentar novamente</Button>
           </div>
 
           <div v-else class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 md:gap-4 mb-6 md:mb-8">

@@ -239,7 +239,8 @@ async function salvar() {
       </Button>
       <Button
         type="button"
-        class="min-w-[6.5rem] bg-[#0F3460] text-white hover:bg-[#0D2A47]"
+        variant="primary"
+        class="min-w-[6.5rem]"
         :disabled="isSaving || Boolean(successMessage)"
         @click="salvar"
       >

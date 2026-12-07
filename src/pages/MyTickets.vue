@@ -232,7 +232,8 @@ async function shareTicket(ticket) {
             <div class="space-y-2">
               <Button
                 type="button"
-                class="flex w-full items-center justify-center gap-2 bg-[#0F3460] text-white hover:bg-[#0D2A47]"
+                variant="primary"
+                class="flex w-full items-center justify-center gap-2"
                 :disabled="openingKey === ticketRowKey(ticket)"
                 @click="openTicketView(ticket)"
               >

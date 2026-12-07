@@ -225,7 +225,8 @@ async function shareReservation() {
               <!-- Botões de ação -->
               <div class="flex flex-col sm:flex-row gap-3">
                 <Button
-                  class="flex-1 bg-[#0F3460] text-white hover:bg-[#0D2A47] flex items-center justify-center gap-2"
+                  variant="primary"
+                  class="flex-1 flex items-center justify-center gap-2"
                   :disabled="openingTicket"
                   @click="openTicketView"
                 >
