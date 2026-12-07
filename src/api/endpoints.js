@@ -41,6 +41,9 @@ const ENDPOINTS = {
     CADASTRAR: '/clientes',
     /** GET ?cliente_id= — ingressos do visitante autenticado (proxy → BuySystem V2) */
     TICKETS_BY_CLIENTE: '/clientes/tickets',
+    LOGOUT: '/clientes/logout',
+    /** POST — cancelamento da compra; o proxy resolve o cliente pela sessão */
+    CANCELAMENTO: '/clientes/cancelamentos',
   },
 
   // -------------------------------------------------------------------------

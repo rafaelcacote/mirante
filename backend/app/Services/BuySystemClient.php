@@ -40,6 +40,7 @@ class BuySystemClient
             try {
                 return $this->get($endpoint, $operatorSession);
             } catch (RuntimeException $e) {
+                $this->rethrowSeNaoForCaminhoErrado($e);
                 $errors[] = $e->getMessage();
             }
         }
@@ -57,11 +58,28 @@ class BuySystemClient
             try {
                 return $this->post($endpoint, $payload, $operatorSession);
             } catch (RuntimeException $e) {
+                $this->rethrowSeNaoForCaminhoErrado($e);
                 $errors[] = $e->getMessage();
             }
         }
 
         throw new RuntimeException('Nenhum endpoint respondeu com sucesso: '.implode(' | ', $errors));
+    }
+
+    /**
+     * A lista de candidatos existe para descobrir a variação de caminho que a
+     * instalação atende — e só 404 significa "caminho errado, tente o próximo".
+     *
+     * Qualquer outra resposta de erro veio do endpoint certo e é regra de
+     * negócio (prazo vencido, pedido de outro cliente, ingresso já usado).
+     * Continuar o laço trocaria essa resposta por "nenhum endpoint respondeu"
+     * e jogaria fora o `code` que o site usa para decidir o que dizer.
+     */
+    private function rethrowSeNaoForCaminhoErrado(RuntimeException $e): void
+    {
+        if ($e instanceof BuySystemApiException && $e->httpStatus !== 404) {
+            throw $e;
+        }
     }
 
     public function regenerateToken(): array
@@ -376,7 +394,11 @@ class BuySystemClient
 
         $errorMessage = $this->sanitizeErrorMessage($errorMessage, $response->status());
 
-        throw new RuntimeException(trim($errorMessage) !== '' ? $errorMessage : ('HTTP '.$response->status()));
+        throw new BuySystemApiException(
+            trim($errorMessage) !== '' ? $errorMessage : ('HTTP '.$response->status()),
+            $response->status(),
+            is_array($jsonBody) ? $jsonBody : [],
+        );
     }
 
     /**

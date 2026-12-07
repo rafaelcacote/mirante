@@ -275,7 +275,9 @@ class BuySystemClient {
       'Content-Type': 'application/json',
       ...(options.headers || {}),
     }
-    const config = { ...options, headers, mode: 'cors', credentials: 'omit' }
+    // `same-origin` leva o cookie de sessão do Laravel: é por ele que o
+    // servidor sabe quem está logado em operação feita em nome do cliente.
+    const config = { ...options, headers, mode: 'cors', credentials: 'same-origin' }
 
     const controller = new AbortController()
     const timeoutId = setTimeout(() => controller.abort(), 30000)
@@ -317,7 +319,13 @@ class BuySystemClient {
           )
         }
         
-        throw new Error(message)
+        // O `code` é o que permite decidir entre "prazo vencido" e "procure a
+        // bilheteria". Sem ele sobra uma mensagem genérica para tudo.
+        const error = new Error(message)
+        error.status = response.status
+        error.code = errorData?.code || ''
+        error.data = errorData?.data ?? null
+        throw error
       }
       const type = response.headers.get('content-type') || ''
       if (type.includes('application/json')) return await response.json()
@@ -1929,6 +1937,8 @@ export const apidogService = {
     clearClienteSession()
     clearClienteAuth()
     localStorage.removeItem('mirante_last_customer')
+    // Derruba também a sessão do servidor; falha aqui não impede o logout local.
+    http.request(ENDPOINTS.CLIENTES.LOGOUT, { method: 'POST', body: '{}' }).catch(() => {})
   },
 
   isClienteLogado() {
@@ -2191,6 +2201,34 @@ export const apidogService = {
     const qs = new URLSearchParams({ cliente_id: String(id) })
     const response = await authorizedGet(`${ENDPOINTS.CLIENTES.TICKETS_BY_CLIENTE}?${qs}`)
     return normalizeClienteTicketsResponse(response).map(mapTicket)
+  },
+
+  /**
+   * Pede o cancelamento de uma compra.
+   *
+   * O cancelamento é sempre do pedido inteiro, nunca de um ingresso escolhido.
+   * O `cliente_id` não vai daqui: quem resolve é o proxy, pela sessão.
+   *
+   * @param {number|string} pagamentoId - o pedido (TRN), não o ingresso
+   * @param {string} motivo - obrigatório, até 500 caracteres
+   * @returns {Promise<{status: string, estorno: object}>} conteúdo de `data`
+   */
+  async solicitarCancelamento(pagamentoId, motivo) {
+    const pedido = Number(pagamentoId)
+    if (!Number.isFinite(pedido) || pedido < 1) {
+      throw new Error('Não foi possível identificar a compra a cancelar.')
+    }
+
+    const texto = String(motivo || '').trim()
+    if (!texto) throw new Error('Escreva o motivo do cancelamento.')
+    if (texto.length > 500) throw new Error('O motivo pode ter no máximo 500 caracteres.')
+
+    const response = await http.request(ENDPOINTS.CLIENTES.CANCELAMENTO, {
+      method: 'POST',
+      body: JSON.stringify({ pagamento_id: pedido, motivo: texto }),
+    })
+
+    return response?.data ?? response
   },
 
   async reimprimirTicket(codigo) {

@@ -34,7 +34,10 @@ Route::middleware('api.cors')->group(function (): void {
     Route::get('/clientes/tickets', [BuySystemProxyController::class, 'listarIngressosCliente']);
     Route::get('/clientes', [BuySystemProxyController::class, 'buscarClientes']);
     Route::post('/clientes/login', [BuySystemProxyController::class, 'loginCliente']);
+    Route::post('/clientes/logout', [BuySystemProxyController::class, 'logoutCliente']);
     Route::post('/clientes', [BuySystemProxyController::class, 'cadastrarCliente']);
+    // Cancelamento da compra pelo próprio cliente (API: POST /clientes/reembolso)
+    Route::post('/clientes/cancelamentos', [BuySystemProxyController::class, 'solicitarCancelamento']);
 
     // -------------------------------------------------------------------------
     // 05 - Checkout e Venda (V2)
