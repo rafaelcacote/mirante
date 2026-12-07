@@ -308,7 +308,8 @@ async function salvar() {
         <div class="border-t border-gray-100 pt-6">
           <Button
             type="submit"
-            class="bg-[#0F3460] text-white hover:bg-[#0D2A47] font-semibold px-6"
+            variant="primary"
+            class="font-semibold px-6"
             :disabled="isSaving"
           >
             {{ isSaving ? 'Salvando...' : 'Salvar alterações' }}

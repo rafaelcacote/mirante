@@ -362,8 +362,9 @@ async function handleCadastro() {
 
             <Button
               type="submit"
+              variant="primary"
               :disabled="!loginForm.login || !loginForm.senha || isLoading"
-              class="w-full bg-[#0F3460] text-white hover:bg-[#0D2A47] font-semibold py-3 flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
+              class="w-full font-semibold py-3 flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
             >
               <svg v-if="isLoading" class="w-5 h-5 animate-spin" fill="none" viewBox="0 0 24 24">
                 <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4" />
@@ -470,8 +471,9 @@ async function handleCadastro() {
 
             <Button
               type="submit"
+              variant="primary"
               :disabled="isLoading"
-              class="w-full bg-[#0F3460] text-white hover:bg-[#0D2A47] font-semibold py-3 flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed mt-2"
+              class="w-full font-semibold py-3 flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed mt-2"
             >
               <svg v-if="isLoading" class="w-5 h-5 animate-spin" fill="none" viewBox="0 0 24 24">
                 <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4" />

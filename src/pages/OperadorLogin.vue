@@ -150,8 +150,9 @@ const handleLogin = async () => {
             <!-- Botão entrar -->
             <Button
               type="submit"
+              variant="primary"
               :disabled="!formData.email || !formData.senha || isLoading"
-              class="w-full bg-[#0F3460] text-white hover:bg-[#0D2A47] font-semibold py-3 flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
+              class="w-full font-semibold py-3 flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
             >
               <svg v-if="isLoading" class="w-5 h-5 animate-spin" fill="none" viewBox="0 0 24 24">
                 <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4" />
