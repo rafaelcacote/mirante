@@ -4,6 +4,7 @@ import Home from '@/pages/Home.vue'
 import EventDetails from '@/pages/EventDetails.vue'
 import Checkout from '@/pages/Checkout.vue'
 import MyTickets from '@/pages/MyTickets.vue'
+import MinhasCompras from '@/pages/MinhasCompras.vue'
 import SobreMirante from '@/pages/SobreMirante.vue'
 import NotFound from '@/pages/NotFound.vue'
 import SelectSector from '@/pages/SelectSector.vue'
@@ -40,6 +41,7 @@ const router = createRouter({
     { path: '/evento/:id/comprar/:sectorId', name: 'purchase-ticket', component: PurchaseTicket },
     { path: '/checkout', name: 'checkout', component: Checkout },
     { path: '/meus-ingressos', name: 'my-tickets', component: MyTickets },
+    { path: '/minhas-compras', name: 'minhas-compras', component: MinhasCompras },
     { path: '/compra-confirmada', name: 'compra-confirmada', component: CompraConfirmada },
     { path: '/entrar', name: 'cliente-entrar', component: ClienteEntrar },
     { path: '/minha-conta', name: 'cliente-conta', component: ClienteConta },

@@ -1,7 +1,7 @@
 <script setup>
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { Lock, Ticket, UserCircle, UserPlus, XCircle } from 'lucide-vue-next'
+import { Lock, Receipt, Ticket, UserCircle, UserPlus, XCircle } from 'lucide-vue-next'
 
 import ClienteAlterarSenhaDialog from '@/components/ClienteAlterarSenhaDialog.vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
@@ -29,6 +29,7 @@ const cadastroId = computed(() => {
 })
 
 const activeIngressos = computed(() => route.name === 'my-tickets')
+const activeCompras = computed(() => route.name === 'minhas-compras')
 const activeConta = computed(() => route.name === 'cliente-conta')
 
 function goConta() {
@@ -37,6 +38,10 @@ function goConta() {
 
 function goIngressos() {
   router.push({ name: 'my-tickets' })
+}
+
+function goCompras() {
+  router.push({ name: 'minhas-compras' })
 }
 
 function openAlterarSenha() {
@@ -50,7 +55,7 @@ function openLogoutConfirm() {
 function executeLogout() {
   apidogService.logoutCliente()
   sync()
-  if (route.name === 'my-tickets' || route.name === 'cliente-conta') {
+  if (route.name === 'my-tickets' || route.name === 'minhas-compras' || route.name === 'cliente-conta') {
     router.push({ name: 'cliente-entrar' })
   }
 }
@@ -91,6 +96,10 @@ const linkClass = (active) =>
       <button type="button" :class="linkClass(activeIngressos)" @click="goIngressos">
         <Ticket class="h-5 w-5 shrink-0 text-gray-500" />
         Meus Ingressos
+      </button>
+      <button type="button" :class="linkClass(activeCompras)" @click="goCompras">
+        <Receipt class="h-5 w-5 shrink-0 text-gray-500" />
+        Minhas Compras
       </button>
       <button
         type="button"

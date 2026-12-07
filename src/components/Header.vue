@@ -66,7 +66,7 @@ function executeLogout() {
   apidogService.logoutCliente()
   syncClienteAtual()
   mobileMenuOpen.value = false
-  if (route.name === 'my-tickets' || route.name === 'cliente-conta') {
+  if (route.name === 'my-tickets' || route.name === 'minhas-compras' || route.name === 'cliente-conta') {
     router.push({ name: 'cliente-entrar' })
   }
 }

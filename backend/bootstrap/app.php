@@ -15,6 +15,16 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->alias([
             'api.cors' => \App\Http\Middleware\ApiCors::class,
         ]);
+
+        // Sessão no grupo da API para o site saber, no servidor, quem está
+        // logado — a API BuySystem não emite token de cliente, então sem isto
+        // o `cliente_id` viria do navegador e qualquer um poderia agir em nome
+        // de outra pessoa. Sem VerifyCsrfToken: o SPA não manda token CSRF e
+        // todas as chamadas quebrariam; o que protege é o SameSite do cookie.
+        $middleware->api(prepend: [
+            \Illuminate\Cookie\Middleware\EncryptCookies::class,
+            \Illuminate\Session\Middleware\StartSession::class,
+        ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         //

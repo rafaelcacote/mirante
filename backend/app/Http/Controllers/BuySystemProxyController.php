@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Services\BuySystemApiException;
 use App\Services\BuySystemClient;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -239,11 +240,54 @@ class BuySystemProxyController extends Controller
                     throw new RuntimeException('E-mail ou senha incorretos.');
                 }
 
+                $this->abrirSessaoDoCliente($request, $response);
+
                 return $response;
             } catch (RuntimeException) {
                 throw new RuntimeException('E-mail ou senha incorretos.');
             }
         });
+    }
+
+    public function logoutCliente(Request $request): JsonResponse
+    {
+        $request->session()->forget('cliente_id');
+        $request->session()->regenerate();
+
+        return response()->json(['success' => true]);
+    }
+
+    /**
+     * Guarda no servidor quem acabou de entrar.
+     *
+     * A API não emite token de cliente: ela responde o login com os dados do
+     * cadastro e confia em quem chama. Como o navegador escolheria o
+     * `cliente_id` que quisesse, operação em nome do cliente (cancelamento)
+     * lê daqui, não do corpo da requisição.
+     *
+     * @param  array<string, mixed>  $response
+     */
+    private function abrirSessaoDoCliente(Request $request, array $response): void
+    {
+        $dados = is_array($response['data'] ?? null) ? $response['data'] : $response;
+        $clienteId = (int) ($dados['cliente_id'] ?? $dados['id'] ?? 0);
+
+        if ($clienteId < 1) {
+            return;
+        }
+
+        $request->session()->regenerate();
+        $request->session()->put('cliente_id', $clienteId);
+    }
+
+    /**
+     * `cliente_id` de quem está logado, ou null quando não há sessão.
+     */
+    private function clienteDaSessao(Request $request): ?int
+    {
+        $clienteId = (int) $request->session()->get('cliente_id', 0);
+
+        return $clienteId >= 1 ? $clienteId : null;
     }
 
     /**
@@ -269,6 +313,46 @@ class BuySystemProxyController extends Controller
             ];
 
         return $this->handle(fn () => $this->client->firstSuccessfulGet($candidates));
+    }
+
+    /**
+     * Cancelamento de uma compra, pedido pelo próprio cliente.
+     *
+     * O caminho da API se chama `/clientes/reembolso` por compatibilidade com
+     * integrações antigas; reembolso é só uma das consequências possíveis, e
+     * não existe em cortesia. Na interface o nome é cancelamento.
+     *
+     * O desfecho depende do evento, não da requisição: com cancelamento
+     * automático ligado volta `concluido`; senão, `pendente` para análise.
+     */
+    public function solicitarCancelamento(Request $request): JsonResponse
+    {
+        $request->validate([
+            'pagamento_id' => 'required|integer|min:1',
+            'motivo' => 'required|string|max:500',
+        ]);
+
+        $clienteId = $this->clienteDaSessao($request);
+        if ($clienteId === null) {
+            return response()->json([
+                'success' => false,
+                'code' => 'SESSAO_EXPIRADA',
+                'message' => 'Entre na sua conta novamente para pedir o cancelamento.',
+            ], 401);
+        }
+
+        $payload = [
+            'cliente_id' => $clienteId,
+            'pagamento_id' => (int) $request->input('pagamento_id'),
+            'motivo' => trim((string) $request->input('motivo')),
+        ];
+
+        $baseUrl = rtrim((string) config('buysystem.base_url'), '/');
+        $candidates = str_ends_with($baseUrl, '/v2')
+            ? ['/clientes/reembolso']
+            : ['/v2/clientes/reembolso', '/clientes/reembolso'];
+
+        return $this->handle(fn () => $this->client->firstSuccessfulPost($candidates, $payload), 201);
     }
 
     public function buscarClientes(Request $request): JsonResponse
@@ -1047,6 +1131,22 @@ class BuySystemProxyController extends Controller
         try {
             $data = $callback();
             return response()->json($data, $successStatus);
+        } catch (BuySystemApiException $error) {
+            \Log::error('BuySystem Proxy Error (API)', [
+                'message' => $error->getMessage(),
+                'status' => $error->httpStatus,
+                'code' => $error->apiCode(),
+            ]);
+
+            // O front decide pelo `code` e exibe a `message`. Achatar tudo em 422
+            // com `{message}` apagaria a diferença entre "prazo vencido" e
+            // "procure a bilheteria".
+            return response()->json(array_filter([
+                'success' => false,
+                'code' => $error->apiCode(),
+                'message' => $error->getMessage(),
+                'data' => $error->apiData(),
+            ], fn ($value) => $value !== null), $error->httpStatus >= 400 ? $error->httpStatus : 422);
         } catch (RuntimeException $error) {
             \Log::error('BuySystem Proxy Error (RuntimeException)', [
                 'message' => $error->getMessage(),
