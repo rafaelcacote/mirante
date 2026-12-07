@@ -1,7 +1,7 @@
 <script setup>
-import { computed, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { Calendar, Receipt, Ticket, XCircle } from 'lucide-vue-next'
+import { Calendar, Clock, Receipt, Ticket, XCircle } from 'lucide-vue-next'
 
 import CancelarCompraDialog from '@/components/CancelarCompraDialog.vue'
 import ClienteAreaLayout from '@/components/ClienteAreaLayout.vue'
@@ -38,6 +38,11 @@ const compras = ref([])
 const aviso = ref(null)
 const compraSelecionada = ref(null)
 const cancelarAberto = ref(false)
+/** Relógio do contador: muda a cada segundo e redesenha os prazos. */
+const agora = ref(Date.now())
+/** Instante em que a lista chegou — base do contador, junto com horas_restantes. */
+const carregadoEm = ref(Date.now())
+let relogioId = null
 
 function formatarData(valor) {
   const texto = String(valor || '').trim()
@@ -99,6 +104,8 @@ async function carregarCompras() {
     }
 
     compras.value = agruparPorPedido(await apidogService.getMyTickets())
+    carregadoEm.value = Date.now()
+    agora.value = carregadoEm.value
   } catch (err) {
     error.value = err?.message || 'Não foi possível carregar suas compras agora.'
   } finally {
@@ -112,6 +119,13 @@ onMounted(() => {
     return
   }
   carregarCompras()
+  relogioId = setInterval(() => {
+    agora.value = Date.now()
+  }, 1000)
+})
+
+onBeforeUnmount(() => {
+  if (relogioId) clearInterval(relogioId)
 })
 
 function statusDoPagamento(compra) {
@@ -131,6 +145,41 @@ function situacaoDaSolicitacao(compra) {
 
 function prazoDoCancelamento(compra) {
   return formatarData(compra?.cancelamento?.prazo_ate)
+}
+
+/**
+ * Quanto falta do prazo, em milissegundos, ou null quando o pedido não tem
+ * prazo (cancelamento automático desligado no evento).
+ *
+ * A base é `horas_restantes`, calculada pelo servidor, e não `prazo_ate`:
+ * montar a data no navegador faria o contador variar com o fuso da máquina.
+ */
+function restanteDoPrazo(compra) {
+  const horas = compra?.cancelamento?.horas_restantes
+  if (horas == null || !Number.isFinite(Number(horas))) return null
+
+  const decorrido = agora.value - carregadoEm.value
+  return Math.max(Number(horas) * 3600000 - decorrido, 0)
+}
+
+function prazoEncerrado(compra) {
+  const restante = restanteDoPrazo(compra)
+  return restante !== null && restante <= 0
+}
+
+function contadorDoPrazo(compra) {
+  const restante = restanteDoPrazo(compra)
+  if (restante === null || restante <= 0) return ''
+
+  const total = Math.floor(restante / 1000)
+  const dias = Math.floor(total / 86400)
+  const horas = Math.floor((total % 86400) / 3600)
+  const minutos = Math.floor((total % 3600) / 60)
+  const segundos = total % 60
+  const dois = (n) => String(n).padStart(2, '0')
+  const relogio = `${dois(horas)}:${dois(minutos)}:${dois(segundos)}`
+
+  return dias > 0 ? `${dias}d ${relogio}` : relogio
 }
 
 function abrirCancelamento(compra) {
@@ -267,9 +316,28 @@ const temCompras = computed(() => compras.value.length > 0)
           <div v-else class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div class="text-sm text-gray-600">
               <p>O cancelamento vale para os {{ compra.itens.length }} ingresso(s) desta compra.</p>
-              <p v-if="prazoDoCancelamento(compra)" class="mt-1 text-xs text-gray-500">
-                Você pode pedir até {{ prazoDoCancelamento(compra) }}.
+
+              <p
+                v-if="prazoEncerrado(compra)"
+                class="mt-1 flex items-center gap-2 text-xs font-semibold text-red-600"
+              >
+                <Clock class="h-3.5 w-3.5" />
+                Prazo de cancelamento encerrado.
               </p>
+              <p
+                v-else-if="contadorDoPrazo(compra)"
+                class="mt-1 flex items-center gap-2 text-xs text-gray-500"
+              >
+                <Clock class="h-3.5 w-3.5 text-[#D4AF37]" />
+                Faltam
+                <span class="font-mono font-semibold text-[#0F3460]">
+                  {{ contadorDoPrazo(compra) }}
+                </span>
+                <span v-if="prazoDoCancelamento(compra)">
+                  — até {{ prazoDoCancelamento(compra) }}
+                </span>
+              </p>
+
               <p v-if="!compra.cancelamento?.automatico" class="mt-1 text-xs text-gray-500">
                 O pedido passa por análise da organização.
               </p>
@@ -277,7 +345,8 @@ const temCompras = computed(() => compras.value.length > 0)
             <Button
               type="button"
               variant="outline"
-              class="flex items-center justify-center gap-2 border-red-200 text-red-700 hover:bg-red-50"
+              class="flex items-center justify-center gap-2 border-red-200 text-red-700 hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50"
+              :disabled="prazoEncerrado(compra)"
               @click="abrirCancelamento(compra)"
             >
               <XCircle class="h-4 w-4" />
