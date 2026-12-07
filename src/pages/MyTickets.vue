@@ -7,6 +7,21 @@ import ClienteAreaLayout from '@/components/ClienteAreaLayout.vue'
 import Button from '@/components/ui/Button.vue'
 import apidogService from '@/api/services/apidog.js'
 
+/*
+ * Vocabulário de `tickets.status` na BuySystem. "Confirmado" não vem do
+ * banco: é o rótulo que o mapeador usa quando o ingresso chega sem status.
+ */
+const STATUS_DO_INGRESSO = {
+  ativo: { rotulo: 'Ativo', classe: 'bg-green-100 text-green-800' },
+  confirmado: { rotulo: 'Confirmado', classe: 'bg-green-100 text-green-800' },
+  utilizado: { rotulo: 'Utilizado', classe: 'bg-gray-200 text-gray-700' },
+  pendente: { rotulo: 'Pendente', classe: 'bg-amber-100 text-amber-800' },
+  antifraude: { rotulo: 'Em análise', classe: 'bg-amber-100 text-amber-800' },
+  cancelado: { rotulo: 'Cancelado', classe: 'bg-red-100 text-red-700' },
+  devolvido: { rotulo: 'Devolvido', classe: 'bg-red-100 text-red-700' },
+  bloqueado: { rotulo: 'Bloqueado', classe: 'bg-gray-200 text-gray-700' },
+}
+
 const router = useRouter()
 const loading = ref(true)
 const error = ref('')
@@ -18,6 +33,17 @@ const sharingKey = ref('')
 
 function ticketRowKey(ticket) {
   return String(ticket?.id ?? ticket?.confirmationCode ?? '')
+}
+
+function statusDoIngresso(ticket) {
+  const chave = String(ticket?.status || '').trim().toLowerCase()
+
+  return (
+    STATUS_DO_INGRESSO[chave] ?? {
+      rotulo: ticket?.status || '—',
+      classe: 'bg-gray-100 text-gray-700',
+    }
+  )
 }
 
 function extractTicketEventId(ticket) {
@@ -224,8 +250,11 @@ async function shareTicket(ticket) {
 
           <div class="flex flex-col justify-between">
             <div>
-              <div class="mb-4 inline-block rounded-full bg-green-100 px-3 py-1 text-xs font-semibold text-green-800">
-                {{ ticket.status }}
+              <div
+                class="mb-4 inline-block rounded-full px-3 py-1 text-xs font-semibold"
+                :class="statusDoIngresso(ticket).classe"
+              >
+                {{ statusDoIngresso(ticket).rotulo }}
               </div>
             </div>
 
