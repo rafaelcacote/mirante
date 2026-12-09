@@ -17,7 +17,7 @@ const props = defineProps({
   },
 })
 
-const emit = defineEmits(['profile', 'my-tickets', 'change-password', 'logout'])
+const emit = defineEmits(['profile', 'my-tickets', 'minhas-compras', 'change-password', 'logout'])
 
 const panelRef = ref(null)
 const isOpen = ref(false)
@@ -144,6 +144,14 @@ function pickItem(action) {
         >
           <i class="pi pi-ticket text-base text-[#2E8BC0]" aria-hidden="true" />
           Meus Ingressos
+        </button>
+        <button
+          type="button"
+          class="flex w-full items-center gap-3 rounded-lg border border-transparent bg-transparent px-2.5 py-2.5 text-left text-sm font-medium text-[#0F3460] transition-colors duration-150 hover:border-[#D4AF37]/35 hover:bg-[#0F3460]/[0.06] hover:text-[#2E8BC0]"
+          @click="pickItem('minhas-compras')"
+        >
+          <i class="pi pi-receipt text-base text-[#2E8BC0]" aria-hidden="true" />
+          Minhas Compras
         </button>
         <button
           type="button"

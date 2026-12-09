@@ -2231,6 +2231,57 @@ export const apidogService = {
     return response?.data ?? response
   },
 
+  /**
+   * Transfere um ingresso para outro cliente.
+   *
+   * O `cliente_id` de quem transfere vem da sessão, no proxy. A senha é
+   * conferida pela API e serve de confirmação da ação.
+   *
+   * @param {{ticketId: number|string, senha: string, destino: string, paraNome?: string}} dados
+   * @returns {Promise<{status: string, transferencia_id: number, para: object, expira_em: string|null}>}
+   */
+  async transferirIngresso({ ticketId, senha, destino, paraNome = '' } = {}) {
+    const ticket = Number(ticketId)
+    if (!Number.isFinite(ticket) || ticket < 1) {
+      throw new Error('Não foi possível identificar o ingresso a transferir.')
+    }
+
+    const paraQuem = String(destino || '').trim()
+    if (!paraQuem) throw new Error('Informe o e-mail ou o CPF de quem vai receber.')
+    if (!String(senha || '')) throw new Error('Digite sua senha para confirmar a transferência.')
+
+    const response = await http.request(ENDPOINTS.CLIENTES.TRANSFERENCIA, {
+      method: 'POST',
+      body: JSON.stringify({
+        ticket_id: ticket,
+        senha: String(senha),
+        destino: paraQuem,
+        para_nome: String(paraNome || '').trim(),
+      }),
+    })
+
+    return response?.data ?? response
+  },
+
+  /**
+   * Desiste de uma transferência pendente; o ingresso volta com QR Code novo.
+   *
+   * @param {number|string} transferenciaId
+   */
+  async cancelarTransferencia(transferenciaId) {
+    const id = Number(transferenciaId)
+    if (!Number.isFinite(id) || id < 1) {
+      throw new Error('Não foi possível identificar a transferência a cancelar.')
+    }
+
+    const response = await http.request(ENDPOINTS.CLIENTES.TRANSFERENCIA_CANCELAR, {
+      method: 'POST',
+      body: JSON.stringify({ transferencia_id: id }),
+    })
+
+    return response?.data ?? response
+  },
+
   async reimprimirTicket(codigo) {
     const response = await authorizedGet(`${ENDPOINTS.TICKETS.REIMPRIMIR}?codigo=${encodeURIComponent(codigo)}`)
     return response

@@ -44,6 +44,8 @@ const ENDPOINTS = {
     LOGOUT: '/clientes/logout',
     /** POST — cancelamento da compra; o proxy resolve o cliente pela sessão */
     CANCELAMENTO: '/clientes/cancelamentos',
+    TRANSFERENCIA: '/clientes/transferencias',
+    TRANSFERENCIA_CANCELAR: '/clientes/transferencias/cancelar',
   },
 
   // -------------------------------------------------------------------------
