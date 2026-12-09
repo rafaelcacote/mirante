@@ -1,7 +1,7 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { Calendar, Clock, Receipt, Ticket, XCircle } from 'lucide-vue-next'
+import { Calendar, Clock, Receipt, Send, Ticket, UserCheck, XCircle } from 'lucide-vue-next'
 
 import CancelarCompraDialog from '@/components/CancelarCompraDialog.vue'
 import ClienteAreaLayout from '@/components/ClienteAreaLayout.vue'
@@ -76,8 +76,18 @@ function agruparPorPedido(tickets) {
         dataCompra: raw?.data_compra || '',
         pagamento: raw?.pagamento ?? {},
         cancelamento: raw?.cancelamento ?? {},
+        transferido: false,
+        recebido: false,
         itens: [],
       })
+    }
+
+    if (raw?.transferencia?.pedido_transferido === true) {
+      pedidos.get(trn).transferido = true
+    }
+
+    if (raw?.transferencia?.recebido_de) {
+      pedidos.get(trn).recebido = true
     }
 
     pedidos.get(trn).itens.push({
@@ -299,7 +309,12 @@ const temCompras = computed(() => compras.value.length > 0)
         </div>
 
         <div
-          v-if="compra.cancelamento?.solicitacao || compra.cancelamento?.pode_cancelar"
+          v-if="
+            compra.cancelamento?.solicitacao ||
+            compra.cancelamento?.pode_cancelar ||
+            compra.transferido ||
+            compra.recebido
+          "
           class="border-t border-gray-100 bg-gray-50/80 px-6 py-4 md:px-8"
         >
           <div
@@ -311,6 +326,41 @@ const temCompras = computed(() => compras.value.length > 0)
             <p v-if="compra.cancelamento.solicitacao.resposta" class="mt-1 leading-relaxed">
               {{ compra.cancelamento.solicitacao.resposta }}
             </p>
+          </div>
+
+          <div
+            v-else-if="compra.transferido"
+            class="flex gap-3 rounded-lg border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-900"
+          >
+            <Send class="mt-0.5 h-4 w-4 shrink-0" />
+            <div>
+              <p class="font-semibold">Compra com ingresso transferido</p>
+              <p class="mt-1 leading-relaxed">
+                Um ingresso desta compra foi transferido para outra pessoa, então o cancelamento
+                não é mais feito pelo site. Se precisar resolver algo, fale com a organização do
+                evento.
+              </p>
+            </div>
+          </div>
+
+          <div
+            v-else-if="compra.recebido"
+            class="flex gap-3 rounded-lg border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-900"
+          >
+            <UserCheck class="mt-0.5 h-4 w-4 shrink-0" />
+            <div>
+              <p class="font-semibold">Ingresso recebido por transferência</p>
+              <p class="mt-1 leading-relaxed">
+                A compra é de quem transferiu o ingresso para você, e o cancelamento continua com
+                essa pessoa. O ingresso está em
+                <RouterLink
+                  :to="{ name: 'my-tickets' }"
+                  class="font-semibold text-[#0F3460] underline"
+                >
+                  Meus ingressos </RouterLink
+                >.
+              </p>
+            </div>
           </div>
 
           <div v-else class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">

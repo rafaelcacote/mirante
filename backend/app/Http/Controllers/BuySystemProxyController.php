@@ -334,11 +334,7 @@ class BuySystemProxyController extends Controller
 
         $clienteId = $this->clienteDaSessao($request);
         if ($clienteId === null) {
-            return response()->json([
-                'success' => false,
-                'code' => 'SESSAO_EXPIRADA',
-                'message' => 'Entre na sua conta novamente para pedir o cancelamento.',
-            ], 401);
+            return $this->sessaoDoClienteExpirada('Entre na sua conta novamente para pedir o cancelamento.');
         }
 
         $payload = [
@@ -347,12 +343,78 @@ class BuySystemProxyController extends Controller
             'motivo' => trim((string) $request->input('motivo')),
         ];
 
-        $baseUrl = rtrim((string) config('buysystem.base_url'), '/');
-        $candidates = str_ends_with($baseUrl, '/v2')
-            ? ['/clientes/reembolso']
-            : ['/v2/clientes/reembolso', '/clientes/reembolso'];
+        return $this->handle(
+            fn () => $this->client->firstSuccessfulPost($this->caminhosDaApi('/clientes/reembolso'), $payload),
+            201
+        );
+    }
 
-        return $this->handle(fn () => $this->client->firstSuccessfulPost($candidates, $payload), 201);
+    public function transferirIngresso(Request $request): JsonResponse
+    {
+        $request->validate([
+            'ticket_id' => 'required|integer|min:1',
+            'senha' => 'required|string',
+            'destino' => 'required|string|max:150',
+            'para_nome' => 'nullable|string|max:150',
+        ]);
+
+        $clienteId = $this->clienteDaSessao($request);
+        if ($clienteId === null) {
+            return $this->sessaoDoClienteExpirada('Entre na sua conta novamente para transferir o ingresso.');
+        }
+
+        $payload = [
+            'cliente_id' => $clienteId,
+            'ticket_id' => (int) $request->input('ticket_id'),
+            'senha' => (string) $request->input('senha'),
+            'destino' => trim((string) $request->input('destino')),
+            'para_nome' => trim((string) $request->input('para_nome', '')),
+        ];
+
+        return $this->handle(
+            fn () => $this->client->firstSuccessfulPost($this->caminhosDaApi('/tickets/transferir'), $payload),
+            201
+        );
+    }
+
+    public function cancelarTransferencia(Request $request): JsonResponse
+    {
+        $request->validate([
+            'transferencia_id' => 'required|integer|min:1',
+        ]);
+
+        $clienteId = $this->clienteDaSessao($request);
+        if ($clienteId === null) {
+            return $this->sessaoDoClienteExpirada('Entre na sua conta novamente para cancelar a transferência.');
+        }
+
+        $payload = [
+            'cliente_id' => $clienteId,
+            'transferencia_id' => (int) $request->input('transferencia_id'),
+        ];
+
+        return $this->handle(
+            fn () => $this->client->firstSuccessfulPost($this->caminhosDaApi('/tickets/transferencia/cancelar'), $payload)
+        );
+    }
+
+    private function sessaoDoClienteExpirada(string $mensagem): JsonResponse
+    {
+        return response()->json([
+            'success' => false,
+            'code' => 'SESSAO_EXPIRADA',
+            'message' => $mensagem,
+        ], 401);
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    private function caminhosDaApi(string $caminho): array
+    {
+        $baseUrl = rtrim((string) config('buysystem.base_url'), '/');
+
+        return str_ends_with($baseUrl, '/v2') ? [$caminho] : ['/v2'.$caminho, $caminho];
     }
 
     public function buscarClientes(Request $request): JsonResponse
