@@ -363,12 +363,16 @@ class BuySystemProxyController extends Controller
             return $this->sessaoDoClienteExpirada('Entre na sua conta novamente para transferir o ingresso.');
         }
 
+        $site = rtrim($request->getSchemeAndHttpHost(), '/');
+
         $payload = [
             'cliente_id' => $clienteId,
             'ticket_id' => (int) $request->input('ticket_id'),
             'senha' => (string) $request->input('senha'),
             'destino' => trim((string) $request->input('destino')),
             'para_nome' => trim((string) $request->input('para_nome', '')),
+            'site_url' => $site,
+            'url_cadastro' => $site.'/entrar',
         ];
 
         return $this->handle(
