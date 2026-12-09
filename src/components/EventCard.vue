@@ -19,7 +19,7 @@ const props = defineProps({
   valorMax: { type: Number, default: null },
   image: { type: String, required: true },
   badge: { type: String, default: '' },
-  mantemOnline: { type: Boolean, default: false },
+  mantemOnline: { type: Boolean, default: true },
   mantemOnlineMsg: { type: String, default: '' },
 })
 
@@ -36,11 +36,11 @@ const occupancyPercentage = computed(() => {
 
 const onlineDialogMessage = computed(() => {
   const msg = String(props.mantemOnlineMsg || '').trim()
-  return msg || 'Este evento está disponível apenas online no momento.'
+  return msg || 'A venda online deste evento está indisponível no momento.'
 })
 
 const handleBuy = () => {
-  if (props.mantemOnline) {
+  if (!props.mantemOnline) {
     onlineMsgDialogVisible.value = true
     return
   }

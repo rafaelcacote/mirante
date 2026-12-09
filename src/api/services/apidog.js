@@ -770,7 +770,7 @@ function mapEvent(raw) {
   const limiteCpf = Number(raw?.limite_cpf)
   const googleMapsLink = String(raw?.link_google_maps || raw?.google_maps_link || '').trim()
 
-  const mantemOnline = isApiFlagOn(raw?.mantem_online)
+  const mantemOnline = raw?.mantem_online == null ? true : isApiFlagOn(raw.mantem_online)
   const mantemOnlineMsg = String(raw?.mantem_online_msg || '').trim()
 
   return {
