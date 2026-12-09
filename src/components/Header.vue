@@ -5,6 +5,7 @@ import {
   Lock,
   MapPin,
   Menu,
+  Receipt,
   Search,
   Ticket,
   UserCircle,
@@ -50,6 +51,11 @@ function goMeusIngressos() {
 function goMinhaConta() {
   mobileMenuOpen.value = false
   router.push({ name: 'cliente-conta' })
+}
+
+function goMinhasCompras() {
+  mobileMenuOpen.value = false
+  router.push({ name: 'minhas-compras' })
 }
 
 function openAlterarSenha() {
@@ -142,6 +148,7 @@ watch(() => route.fullPath, () => {
                 :user-email="emailMenu()"
                 @profile="goMinhaConta"
                 @my-tickets="goMeusIngressos"
+                @minhas-compras="goMinhasCompras"
                 @change-password="openAlterarSenha"
                 @logout="openLogoutConfirm"
               />
@@ -230,6 +237,14 @@ watch(() => route.fullPath, () => {
             >
               <Ticket class="h-5 w-5 text-gray-500 shrink-0" />
               Meus Ingressos
+            </button>
+            <button
+              type="button"
+              class="flex w-full items-center gap-3 border-b border-gray-100 py-3 text-sm font-medium text-gray-800"
+              @click="goMinhasCompras"
+            >
+              <Receipt class="h-5 w-5 text-gray-500 shrink-0" />
+              Minhas Compras
             </button>
             <button
               type="button"
